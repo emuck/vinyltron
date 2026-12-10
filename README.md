@@ -65,6 +65,9 @@ the selected audio output. Hardware PWM needs onboard/HDMI audio disabled so
 GPIO18/PWM remains free for the matrix. Reboot when prompted, then check **PWM Status**
 in Hardware settings to confirm the actual running mode.
 
+**Flicker after a Volumio update?** Restart once more from Volumio's **Shutdown** menu; see
+[Troubleshooting](docs/troubleshooting.md#flicker-after-a-volumio-update).
+
 ## Hardware Snapshot
 
 | Part | Tested setup |

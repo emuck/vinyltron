@@ -520,6 +520,87 @@
                  "options": [{"value": "sequential", "label": "Sequential"}, {"value": "shuffle", "label": "Shuffle"}],
                  "doc": "Sequential follows the category order above. Shuffle visits each available category once per round, avoiding repeats across rounds when possible."}
             ]
+        },
+        {
+            "id": "section_scroll",
+            "element": "section",
+            "label": "Scrolling Info",
+            "icon": "fa-text-width",
+            "onSave": {
+                "type": "controller",
+                "endpoint": "user_interface/vinyltron",
+                "method": "saveScroll"
+            },
+            "saveButton": {
+                "label": "Save",
+                "data": ["scroll_info", "scroll_after_art", "scroll_color", "scroll_offset", "scroll_pause_seconds", "scroll_speed"],
+                "popup": {
+                    "allowClose": true,
+                    "type": "success",
+                    "message": "Scrolling info settings updated"
+                }
+            },
+            "content": [
+                {
+                    "id": "scroll_info",
+                    "element": "select",
+                    "label": "Scrolling Info",
+                    "value": {},
+                    "options": [
+                        {"value": "off", "label": "Off"},
+                        {"value": "webradio", "label": "Web Radio Only"},
+                        {"value": "radio", "label": "All Radio (Web, FM, HD)"},
+                        {"value": "all", "label": "All Playback"}
+                    ],
+                    "doc": "Scroll the title, artist and album across the display during playback. Uses the Format Font."
+                },
+                {
+                    "id": "scroll_after_art",
+                    "element": "switch",
+                    "label": "Keep Scrolling After Artwork",
+                    "value": false,
+                    "doc": "Keep scrolling after the artwork gives way to the idle display. Off: scroll only while artwork is showing, so not at all for a station without a picture."
+                },
+                {
+                    "id": "scroll_color",
+                    "element": "select",
+                    "label": "Text Color",
+                    "value": {},
+                    "options": [
+                        {"value": "255,255,255", "label": "White"},
+                        {"value": "255,160,0", "label": "Amber"},
+                        {"value": "118,185,0", "label": "Green"},
+                        {"value": "0,255,255", "label": "Cyan"}
+                    ],
+                    "doc": "Color of the scrolling text, drawn on a black strip"
+                },
+                {
+                    "id": "scroll_offset",
+                    "element": "input",
+                    "label": "Distance From Bottom (pixels)",
+                    "value": "2",
+                    "doc": "Space below the text strip, measured from the bottom edge or the progress bar. Valid range: 0-56."
+                },
+                {
+                    "id": "scroll_pause_seconds",
+                    "element": "input",
+                    "label": "Pause Between Passes (seconds)",
+                    "value": "20",
+                    "doc": "Rest after the text has scrolled by. 0 repeats continuously."
+                },
+                {
+                    "id": "scroll_speed",
+                    "element": "select",
+                    "label": "Scroll Speed",
+                    "value": {},
+                    "options": [
+                        {"value": "slow", "label": "Slow"},
+                        {"value": "medium", "label": "Medium"},
+                        {"value": "fast", "label": "Fast"}
+                    ],
+                    "doc": "How fast the text moves"
+                }
+            ]
         }
     ]
 }

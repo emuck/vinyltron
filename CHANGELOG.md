@@ -5,6 +5,12 @@ All notable Vinyltron changes are tracked here. Versions should match `VERSION`,
 
 ## [Unreleased]
 
+- Added scrolling track information: title, artist and album pass across the display on a black
+  strip, using the format font. Choose web radio, all radio (web, FM, HD) or all playback, with
+  settings for color, distance from the bottom, pause, speed, and whether it continues after the
+  artwork gives way to the idle display. Off by default.
+- Documented the flicker that can follow a Volumio update, and how to clear it without SSH.
+
 ## [0.4.3] - 2026-11-24
 
 - Fixed the Chaos Game screensaver drawing a squashed triangle. Two of its three corners used

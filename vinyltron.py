@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import logging
 import random
+import re
 import signal
 import socket
 import sys
@@ -15,6 +16,7 @@ from PIL import Image
 from pwm_status import write_pwm_status
 
 from display import Display
+from scroller import IDLE_SECONDS, MODES as SCROLL_MODES, SPEEDS, Scroller, compose, fit_to_font
 from screensavers import BriansBrain, ChaosGame, GravityBallet, GrayScott, LangtonsAnt, Lissajous, RadarGarden, RainOnGlass
 from volumio_client import VolumioClient
 from weather import MockWeatherRenderer
@@ -36,7 +38,15 @@ FORMAT_COLORS = {
     'lossless': (255, 255, 255),
     'dsd': (220, 0, 220),
     'spotify': (0, 220, 80),
+    'radio': (255, 140, 0),
 }
+
+# Volumio service name used by the rtlsdr-radio plugin (FM / HD / DAB).
+RADIO_SERVICE = 'rtlsdr_radio'
+# The drawings the radio plugin sends where it has no picture of its own. Only an address
+# that asks for nothing else counts: Volumio's artwork lookups (?web=artist/album) name the
+# same drawing as what to give if they find nothing.
+RADIO_GENERIC_ART = re.compile(r'/albumart\?sourceicon=music_service/rtlsdr_radio/assets/(?:fm|dab|radio|antenna)\.svg\b')
 
 TRACK_TYPE_CATEGORIES = {
     'mp3': 'mp3',
@@ -131,6 +141,9 @@ class Vinyltron:
         self._volumio_ready = False
         self._volumio_ready_at: Optional[float] = None
         self._volumio_ready_timeout_logged = False
+        self._scroller = Scroller()
+        self._scroll_drawn = False
+        self._scroll_wake = threading.Event()
         self._progress_timer: Optional[threading.Timer] = None
         self._progress_seek_ms = 0
         self._progress_duration_ms = 0
@@ -165,7 +178,11 @@ class Vinyltron:
             self._display.clear_progress()
 
     def _on_state(self, state: Dict):
+        if self._radio_info(state) and RADIO_GENERIC_ART.search(str(state.get('albumart') or '')):
+            # no picture of the station or song: the display's own idle setting is shown
+            state = dict(state, albumart='')
         self._last_state = dict(state)
+        self._scroll_wake.set()
         effective_on = self._effective_display_on(state)
         if effective_on != self._display_on:
             self._display_on = effective_on
@@ -206,8 +223,8 @@ class Vinyltron:
             return
 
         if not albumart:
-            if self._mixed_enabled():
-                # no picture while mixing: the previous song's art must not stay up
+            if self._mixed_enabled() or self._radio_info(state):
+                # mixing, or radio without a picture: the previous song's art must not stay up
                 self._clear_current_track_state()
                 with self._overlay_lock:
                     self._cancel_album_art_timer_locked()
@@ -364,7 +381,45 @@ class Vinyltron:
             self._badge_timer.daemon = True
             self._badge_timer.start()
 
+    def _radio_info(self, state: Dict) -> Optional[Dict]:
+        """Describe a radio-plugin state, or None for anything else.
+
+        Uses only what the plugin sends: the service name, the rtlsdr:// URI kind and the
+        `trackType` text ("FM ST ●●●◦◦", "FM MONO ●●◦◦◦", "HD2 ●●●●◦"). Volumio rebuilds its state
+        from a fixed field list, so an extra `radio` object never arrives through Volumio; it is
+        still honoured when present (a direct feed, or a future Volumio). Never infers stereo, HD or
+        RF quality from the PCM format (the plugin always outputs 48 kHz / 16 bit).
+        """
+        if self._normalized(state.get('service')) != RADIO_SERVICE:
+            return None
+        uri = str(state.get('uri') or '')
+        kind = ''
+        if uri.startswith('rtlsdr://'):
+            kind = uri[len('rtlsdr://'):].split('/', 1)[0].split('?', 1)[0].lower()
+        extra = state.get('radio') if isinstance(state.get('radio'), dict) else {}
+        mode = str(extra.get('mode') or kind).lower()
+        track_type = str(state.get('trackType') or '').strip()
+        if mode == 'fm':
+            if 'stereo' in extra:
+                stereo = extra.get('stereo') is True
+            else:
+                stereo = re.match(r'^FM\s+ST\b', track_type) is not None
+            label = 'FM ST' if stereo else 'FM'
+        elif mode == 'hd':
+            program = extra.get('program_label')
+            if not program:
+                match = re.match(r'^(HD\d?)\b', track_type)
+                program = match.group(1) if match else None
+            label = str(program) if program else 'HD'
+        elif mode == 'dab':
+            label = 'DAB'
+        else:
+            label = 'RADIO'
+        return {'mode': mode, 'label': label, 'generation': extra.get('generation')}
+
     def _format_category(self, state: Dict) -> str:
+        if self._radio_info(state):
+            return 'radio'
         service = self._normalized(state.get('service'))
         if service == 'spop':
             return 'spotify'
@@ -382,6 +437,8 @@ class Vinyltron:
         return TRACK_TYPE_CATEGORIES.get(normalized, 'mp3')
 
     def _format_label(self, state: Dict, category: str) -> str:
+        if category == 'radio':
+            return self._radio_info(state)['label']
         if category == 'spotify':
             bitrate = self._bitrate_label(state.get('bitrate')) or self._bitrate_label(state.get('samplerate'))
             codec = self._normalized(state.get('codec')).upper()
@@ -518,21 +575,120 @@ class Vinyltron:
         return str(value).strip().lower()
 
     def _track_key(self, state: Dict, albumart: str) -> str:
-        parts = (
-            state.get('service') or '',
-            state.get('artist') or '',
-            state.get('album') or '',
-            state.get('title') or '',
-            albumart,
-        )
+        radio = self._radio_info(state)
+        if radio:
+            # Radio text changes while a station plays (some FM stations run words through it
+            # every couple of seconds) and none of it is drawn: only the station and its
+            # picture make the display new. A retune to a station already heard is a new tune.
+            parts = (
+                state.get('service') or '',
+                state.get('uri') or '',
+                albumart,
+                radio['generation'] if radio['generation'] is not None else '',
+            )
+        else:
+            parts = (
+                state.get('service') or '',
+                state.get('artist') or '',
+                state.get('album') or '',
+                state.get('title') or '',
+                albumart,
+            )
         return "\x1f".join(str(part) for part in parts)
 
     def _album_key(self, state: Dict, albumart: str) -> str:
+        if self._radio_info(state):
+            # a station has no album: the field carries a programme type or song title and
+            # stays put while the picture changes, so the picture itself is the identity
+            return "%s\x1f%s" % (state.get('uri') or '', albumart)
         album = state.get('album')
         artist = state.get('albumartist') or state.get('artist')
         if album:
             return "%s\x1f%s" % (artist or '', album)
         return "%s\x1f%s" % (artist or '', albumart)
+
+    def _scroll_loop(self):
+        while self._running:
+            try:
+                with self._overlay_lock:
+                    delay = self._scroll_step_locked(time.monotonic())
+            except Exception:
+                log.exception("Scrolling info failed")
+                delay = 5.0
+            if delay > 0.1:
+                self._scroll_wake.wait(delay)
+                self._scroll_wake.clear()
+            else:
+                time.sleep(delay)  # between frames: a new state must not hurry the next one
+
+    def _scroll_step_locked(self, now: float) -> float:
+        """Draw the next frame of the scrolling line, or take it away. Returns the wait."""
+        state = self._last_state
+        overlays = self._cfg.get('overlays', {})
+        mode = self._scroll_mode()
+        wanted = (
+            self._running and self._display is not None and self._display_on
+            and mode != 'off' and state.get('status') == 'play'
+            and self._scroll_source(mode, state)
+        )
+        if not wanted:
+            self._scroller.reset()
+            self._clear_scroll_locked()
+            return IDLE_SECONDS
+
+        display = self._display
+        text = fit_to_font(compose(state), display.font_glyphs)
+        speed = SPEEDS.get(str(overlays.get('scroll_speed', 'medium')).strip().lower(), SPEEDS['medium'])
+        frame, delay = self._scroller.step(
+            now,
+            identity=str(state.get('uri') or ''),
+            text=text,
+            width_of=display.text_width,
+            cols=self._progress_cols(),
+            speed=speed,
+            pause=self._scroll_number('scroll_pause_seconds', 20, 3600),
+            may_start=bool(overlays.get('scroll_after_art', False)) or self._album_art_showing(),
+        )
+        if frame is None:
+            self._clear_scroll_locked()
+        else:
+            display.show_scroll(
+                frame[0], frame[1], self._scroll_number('scroll_offset', 2, 56),
+                self._rgb_tuple(overlays.get('scroll_color'), (255, 255, 255)),
+            )
+            self._scroll_drawn = True
+        return delay
+
+    def _clear_scroll_locked(self):
+        if self._scroll_drawn and self._display is not None:
+            self._display.clear_scroll()
+        self._scroll_drawn = False
+
+    def _scroll_mode(self) -> str:
+        mode = str(self._cfg.get('overlays', {}).get('scroll_info', 'off')).strip().lower()
+        return mode if mode in SCROLL_MODES else 'off'
+
+    def _scroll_number(self, key: str, default: int, highest: int) -> int:
+        try:
+            value = int(self._cfg.get('overlays', {}).get(key, default))
+        except (TypeError, ValueError):
+            value = default
+        return max(0, min(highest, value))
+
+    def _scroll_source(self, mode: str, state: Dict) -> bool:
+        if mode == 'all':
+            return True
+        if 'webradio' in (self._normalized(state.get('service')), self._normalized(state.get('trackType'))):
+            return True
+        return mode == 'radio' and self._radio_info(state) is not None
+
+    def _album_art_showing(self) -> bool:
+        if self._mixed_enabled() and self._fallback_visible:
+            return self._mixed_active == 'album_art'
+        return bool(
+            self._volumio_artwork_enabled() and self._current_albumart
+            and not self._fallback_visible and not self._album_art_timed_out
+        )
 
     def _clear_badge_from_timer(self):
         with self._overlay_lock:
@@ -1272,7 +1428,7 @@ class Vinyltron:
         seek_ms = self._seek_ms(state.get('seek'))
         status = state.get('status', 'stop')
 
-        if duration_ms <= 0:
+        if duration_ms <= 0 or self._radio_info(state):
             with self._overlay_lock:
                 self._cancel_progress_locked(clear_visible=True)
             return
@@ -1455,7 +1611,9 @@ class Vinyltron:
                 "weather_mock_moon_phase=%r weather_secondary_metric=%r "
                 "startup_delay_seconds=%r "
                 "progress_height=%r progress_foreground=%r "
-                "progress_background=%r format_badge=%r format_font=%r badge_duration=%r"
+                "progress_background=%r format_badge=%r format_font=%r badge_duration=%r "
+                "scroll_info=%r scroll_after_art=%r scroll_color=%r scroll_offset=%r "
+                "scroll_pause_seconds=%r scroll_speed=%r"
             ),
             source,
             display.get('display_on', True),
@@ -1497,6 +1655,12 @@ class Vinyltron:
             overlays.get('format_badge'),
             overlays.get('format_font', 'tom_thumb'),
             overlays.get('badge_duration'),
+            overlays.get('scroll_info', 'off'),
+            overlays.get('scroll_after_art', False),
+            overlays.get('scroll_color'),
+            overlays.get('scroll_offset', 2),
+            overlays.get('scroll_pause_seconds', 20),
+            overlays.get('scroll_speed', 'medium'),
         )
 
     def _log_format_state(self, state: Dict):
@@ -1562,6 +1726,8 @@ class Vinyltron:
                 self._cancel_weather_locked()
                 self._cancel_overlay_locked()
                 self._cancel_progress_locked(clear_visible=True)
+                self._scroller.reset()
+                self._clear_scroll_locked()
                 if not new_format_badge and self._badge_visible:
                     self._clear_badge_if_initialized()
                 self._badge_visible = False
@@ -1659,6 +1825,7 @@ class Vinyltron:
             with self._overlay_lock:
                 self._clear_display_if_initialized()
         self._client.start()
+        threading.Thread(target=self._scroll_loop, daemon=True, name='scroll-info').start()
         log.info("Vinyltron running")
         while self._running:
             self._apply_display_schedule()

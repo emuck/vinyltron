@@ -148,6 +148,20 @@ ControllerVinyltron.prototype.getUIConfig = function() {
         var startup_delay_seconds = self._validStartupDelaySeconds(self.config.get('startup_delay_seconds'));
         s[0].content[10].value = startup_delay_seconds.toString();
 
+        var scroll = self._scrollSettings(function(key) { return self.config.get(key); });
+        var scroll_section = s.filter(function(section) { return section.id === 'section_scroll'; })[0];
+        scroll_section.content.forEach(function(item) {
+            var value = scroll[item.id];
+            if (item.element === 'switch') {
+                item.value = value;
+            } else if (item.element === 'select') {
+                var option = item.options.filter(function(o) { return o.value === value; })[0];
+                item.value = {value: value, label: option ? option.label : 'Custom (' + value + ')'};
+            } else {
+                item.value = value.toString();
+            }
+        });
+
         var fallback_mode = self._validFallbackMode(self.config.get('fallback_mode') || 'single');
         var fallback_image_folder = self.config.get('fallback_image_folder') || DEFAULT_IDLE_FOLDER;
         var fallback_selected_image = self.config.get('fallback_selected_image') || '';
@@ -315,6 +329,12 @@ ControllerVinyltron.prototype._syncVConfFromToml = function() {
             ['overlays', 'format_font', 'format_font', 'string'],
             ['overlays', 'badge_duration', 'badge_duration', 'number'],
             ['overlays', 'album_art_duration', 'album_art_duration', 'number'],
+            ['overlays', 'scroll_info', 'scroll_info', 'string'],
+            ['overlays', 'scroll_after_art', 'scroll_after_art', 'boolean'],
+            ['overlays', 'scroll_color', 'scroll_color', 'rgb'],
+            ['overlays', 'scroll_offset', 'scroll_offset', 'number'],
+            ['overlays', 'scroll_pause_seconds', 'scroll_pause_seconds', 'number'],
+            ['overlays', 'scroll_speed', 'scroll_speed', 'string'],
             ['schedule', 'enabled', 'schedule_enabled', 'boolean'],
             ['schedule', 'on_time', 'schedule_on_time', 'string'],
             ['schedule', 'off_time', 'schedule_off_time', 'string']
@@ -609,6 +629,47 @@ ControllerVinyltron.prototype.saveDisplay = function(data) {
                            startup_delay_seconds: startup_delay_seconds});
 
     self._service('reload', 'display settings save');
+
+    return libQ.resolve();
+};
+
+// Scrolling info settings, each brought into range; read(key) gives the raw value
+ControllerVinyltron.prototype._scrollSettings = function(read) {
+    var plain = function(key) {
+        var value = read(key);
+        return value && value.value !== undefined ? value.value : value;
+    };
+    var choice = function(key, allowed, fallback) {
+        var value = plain(key);
+        return allowed.indexOf(value) === -1 ? fallback : value;
+    };
+    var number = function(key, fallback, highest) {
+        var value = parseInt(plain(key), 10);
+        return isNaN(value) ? fallback : Math.max(0, Math.min(highest, value));
+    };
+    var after = plain('scroll_after_art');
+    var color = plain('scroll_color');
+    return {
+        scroll_info: choice('scroll_info', ['off', 'webradio', 'radio', 'all'], 'off'),
+        scroll_after_art: after === true || after === 'true',
+        // any R,G,B set by hand in config.toml is kept
+        scroll_color: /^\d{1,3}(,\s*\d{1,3}){2}$/.test(color) ? color : '255,255,255',
+        scroll_offset: number('scroll_offset', 2, 56),
+        scroll_pause_seconds: number('scroll_pause_seconds', 20, 3600),
+        scroll_speed: choice('scroll_speed', ['slow', 'medium', 'fast'], 'medium')
+    };
+};
+
+// Save scrolling info settings — hot via SIGHUP, no restart needed
+ControllerVinyltron.prototype.saveScroll = function(data) {
+    var self = this;
+    data = data || {};
+    var settings = self._scrollSettings(function(key) { return data[key]; });
+
+    Object.keys(settings).forEach(function(key) { self.config.set(key, settings[key]); });
+    self.logger.info('Vinyltron: saving scrolling info settings: ' + JSON.stringify(settings));
+    self._patchConfigToml(settings);
+    self._service('reload', 'scrolling info settings save');
 
     return libQ.resolve();
 };
@@ -1043,6 +1104,12 @@ ControllerVinyltron.prototype._patchConfigToml = function(fields) {
         if (fields.format_font !== undefined) content = this._patchTomlInSection(content, 'overlays', 'format_font', this._tomlString(fields.format_font), 'format_badge');
         if (fields.badge_duration !== undefined) content = this._patchTomlInSection(content, 'overlays', 'badge_duration', fields.badge_duration, 'format_font');
         if (fields.album_art_duration !== undefined) content = this._patchTomlInSection(content, 'overlays', 'album_art_duration', fields.album_art_duration, 'badge_duration');
+        if (fields.scroll_info !== undefined) content = this._patchTomlInSection(content, 'overlays', 'scroll_info', this._tomlString(fields.scroll_info), 'album_art_duration');
+        if (fields.scroll_after_art !== undefined) content = this._patchTomlInSection(content, 'overlays', 'scroll_after_art', fields.scroll_after_art, 'scroll_info');
+        if (fields.scroll_color !== undefined) content = this._patchTomlInSection(content, 'overlays', 'scroll_color', this._tomlRgb(fields.scroll_color), 'scroll_after_art');
+        if (fields.scroll_offset !== undefined) content = this._patchTomlInSection(content, 'overlays', 'scroll_offset', fields.scroll_offset, 'scroll_color');
+        if (fields.scroll_pause_seconds !== undefined) content = this._patchTomlInSection(content, 'overlays', 'scroll_pause_seconds', fields.scroll_pause_seconds, 'scroll_offset');
+        if (fields.scroll_speed !== undefined) content = this._patchTomlInSection(content, 'overlays', 'scroll_speed', this._tomlString(fields.scroll_speed), 'scroll_pause_seconds');
         if (fields.schedule_enabled !== undefined) content = this._patchTomlInSection(content, 'schedule', 'enabled', fields.schedule_enabled);
         if (fields.schedule_on_time !== undefined) content = this._patchTomlInSection(content, 'schedule', 'on_time', this._tomlString(fields.schedule_on_time), 'enabled');
         if (fields.schedule_off_time !== undefined) content = this._patchTomlInSection(content, 'schedule', 'off_time', this._tomlString(fields.schedule_off_time), 'on_time');

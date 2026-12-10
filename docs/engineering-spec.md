@@ -248,6 +248,12 @@ format_badge = false       # compact format text overlay
 format_font = "tom_thumb"  # tom_thumb | tiny5 | spleen
 format_font_path = ""      # optional custom BDF path
 badge_duration = 10
+scroll_info = "off"        # off | webradio | radio (web, FM, HD) | all
+scroll_after_art = false   # continue after the artwork gives way to the idle display
+scroll_color = [255, 255, 255]
+scroll_offset = 2          # pixels above the bottom edge or progress bar
+scroll_pause_seconds = 20  # 0 repeats continuously
+scroll_speed = "medium"    # slow (12 px/s) | medium (20) | fast (32)
 ```
 
 ### Format Label Rules

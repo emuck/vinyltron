@@ -54,6 +54,22 @@ controller._service = action => { assert.equal(action, 'reload'); reloads++; };
     assert.equal(rotation.content[1].value, true);
     assert.equal(rotation.content[4].value, '23');
     assert.equal(rotation.content[5].value.value, 'sequential');
+    controller._service = action => { assert.equal(action, 'reload'); };
+    controller.saveScroll({scroll_info: {value: 'radio'}, scroll_after_art: true, scroll_color: {value: '255,160,0'},
+        scroll_offset: '99', scroll_pause_seconds: {value: '0'}, scroll_speed: {value: 'nope'}});
+    assert.equal(controller._tomlValue(toml, 'overlays', 'scroll_info'), '"radio"');
+    assert.equal(controller._tomlValue(toml, 'overlays', 'scroll_color'), '[255, 160, 0]');
+    assert.equal(controller._tomlValue(toml, 'overlays', 'scroll_offset'), '56');
+    assert.equal(controller._tomlValue(toml, 'overlays', 'scroll_pause_seconds'), '0');
+    assert.equal(controller._tomlValue(toml, 'overlays', 'scroll_speed'), '"medium"');
+    values.scroll_info = 'off';
+    controller._syncVConfFromToml();
+    assert.equal(values.scroll_info, 'radio');
+    const scrollUi = (await controller.getUIConfig()).sections.find(section => section.id === 'section_scroll');
+    assert.equal(scrollUi.content[0].value.label, 'All Radio (Web, FM, HD)');
+    assert.equal(scrollUi.content[2].value.label, 'Amber');
+    assert.equal(scrollUi.content[4].value, '0');
+
     assert.equal(controller._validRotationSlotSeconds('0'), 5);
     assert.equal(controller._validRotationSlotSeconds('invalid'), 60);
     assert.equal(controller._validFallbackMode('mixed'), 'mixed');

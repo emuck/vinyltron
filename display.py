@@ -190,6 +190,13 @@ class TextOverlay(NamedTuple):
     color_rgb: Tuple[int, int, int]
 
 
+class ScrollOverlay(NamedTuple):
+    text: str
+    x: int
+    offset: int
+    color_rgb: Tuple[int, int, int]
+
+
 class ProgressOverlay(NamedTuple):
     filled_width: int
     height: int
@@ -267,6 +274,7 @@ class Display:
         self._current_image = Image.new('RGB', self._size, (0, 0, 0))
         self._text_overlay = None
         self._progress_overlay = None
+        self._scroll_overlay = None  # outlives background changes: the scroller owns it
 
     def _load_text_font(self, cfg: dict) -> PixelFont:
         overlays = cfg.get('overlays', {})
@@ -428,7 +436,26 @@ class Display:
         self._render()
 
     def clear_progress(self):
+        if self._progress_overlay is None:
+            return  # nothing to take away: radio asks for this at every state it sends
         self._progress_overlay = None
+        self._render()
+
+    @property
+    def font_glyphs(self):
+        return self._text_font.glyphs
+
+    def text_width(self, text: str) -> int:
+        return self._text_width(text)
+
+    def show_scroll(self, text: str, x: int, offset: int, color_rgb: Tuple[int, int, int]):
+        self._scroll_overlay = ScrollOverlay(text, x, offset, color_rgb)
+        self._render()
+
+    def clear_scroll(self):
+        if self._scroll_overlay is None:
+            return
+        self._scroll_overlay = None
         self._render()
 
     def _render(self):
@@ -436,6 +463,9 @@ class Display:
 
         if self._progress_overlay:
             self._draw_progress(img, self._progress_overlay)
+
+        if self._scroll_overlay:
+            self._draw_scroll(img, self._scroll_overlay)
 
         if self._text_overlay:
             self._draw_text(img, self._text_overlay)
@@ -454,17 +484,33 @@ class Display:
                 if 0 <= x < self._size[0] and 0 <= y < self._size[1]:
                     pixels[x, y] = (0, 0, 0)
 
+        self._draw_glyphs(pixels, overlay.text, x0, y0, overlay.color_rgb)
+
+    def _draw_glyphs(self, pixels, text: str, x0: int, y0: int, color_rgb):
         cursor = x0
-        for char in overlay.text:
-            glyph = font.glyphs.get(char, font.glyphs[' '])
-            for y, row in enumerate(glyph.rows):
-                for x in range(glyph.width):
-                    if row & (1 << x):
-                        px = cursor + x
-                        py = y0 + y
-                        if 0 <= px < self._size[0] and 0 <= py < self._size[1]:
-                            pixels[px, py] = overlay.color_rgb
+        for char in text:
+            glyph = self._text_font.glyphs.get(char, self._text_font.glyphs[' '])
+            if cursor < self._size[0] and cursor + glyph.width > 0:
+                for y, row in enumerate(glyph.rows):
+                    for x in range(glyph.width):
+                        if row & (1 << x):
+                            px = cursor + x
+                            py = y0 + y
+                            if 0 <= px < self._size[0] and 0 <= py < self._size[1]:
+                                pixels[px, py] = color_rgb
             cursor += glyph.advance
+
+    def _draw_scroll(self, img: Image.Image, overlay):
+        """A black strip across the panel, `offset` pixels above the bottom or progress bar."""
+        pixels = img.load()
+        glyphs = self._text_font.glyphs.values()
+        height = max([self._text_font.height] + [len(glyph.rows) for glyph in glyphs])
+        base = self._size[1] - (self._progress_overlay.height if self._progress_overlay else 0)
+        top = max(0, base - overlay.offset - height - 2)
+        for y in range(top, min(self._size[1], top + height + 2)):
+            for x in range(self._size[0]):
+                pixels[x, y] = (0, 0, 0)
+        self._draw_glyphs(pixels, overlay.text, overlay.x, top + 1, overlay.color_rgb)
 
     def _draw_progress(self, img: Image.Image, overlay):
         pixels = img.load()
@@ -494,6 +540,7 @@ class Display:
         self._current_image = Image.new('RGB', self._size, (0, 0, 0))
         self._text_overlay = None
         self._progress_overlay = None
+        self._scroll_overlay = None
 
     def _fit_text(self, text: str) -> str:
         text = ''.join(ch for ch in text.upper() if ch in self._text_font.glyphs)

@@ -146,6 +146,27 @@ behind. These legacy settings and administrator-modified rules are preserved. Re
 [boot cleanup guidance](install.md#boot-configuration) rather than replacing whole boot
 files with old backups.
 
+## Flicker After A Volumio Update
+
+A Volumio update can reset a boot setting that Vinyltron needs for steady hardware timing.
+Vinyltron puts the setting back while the Pi starts, but that is too late for that boot, so
+**one more restart** fixes it. No SSH is needed:
+
+1. In the Volumio web page, open **Shutdown** in the menu and choose the restart (reboot) option.
+   Playback stops and the panel stays blank while the Pi starts.
+2. When Volumio is back, open **Plugins → Installed Plugins → Vinyltron → Settings** and look at
+   **Hardware → PWM Status**. It should begin with **Hardware PWM active**. A waiting status means
+   the display has not started yet, for example outside its schedule.
+
+If you power off instead, shut down from the same menu and wait for the Pi to finish before
+removing power: pulling the plug on a running Pi can damage the SD card.
+
+With automatic updates on, this can happen overnight. To choose when to update, turn off
+**Automatic updates** in Volumio's system settings, then restart once more after each update
+you install.
+
+If PWM Status still reports software timing after the restart, continue below.
+
 ## Flicker Or Software PWM Warning
 
 Refresh plugin settings and inspect **Hardware → PWM Status**. If it reports the onboard

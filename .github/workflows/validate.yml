@@ -38,6 +38,11 @@ jobs:
           python3 tools/test-pwm-setup.py
           node tools/test-pwm-status.js
 
+      - name: Radio display checks
+        run: |
+          python3 tools/test-radio-display.py
+          python3 tools/test-scroll.py
+
       - name: Validate shell scripts
         run: bash -n plugin/install.sh plugin/uninstall.sh dev-install-plugin.sh tools/build-volumio-plugin.sh tools/install-volumio-plugin-zip.sh
 
