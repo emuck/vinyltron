@@ -10,6 +10,17 @@ All notable Vinyltron changes are tracked here. Versions should match `VERSION`,
   settings for color, distance from the bottom, pause, speed, and whether it continues after the
   artwork gives way to the idle display. Off by default.
 - Documented the flicker that can follow a Volumio update, and how to clear it without SSH.
+- Added the Globe screensaver: a rotating wireframe Earth that flies to a place, zooms from
+  globe to country to metro area (urban areas, rivers and lakes), names it and zooms back
+  out. It tours 330 capitals and major cities, with optional far-side lines and day/night
+  shading. Configured in the new `[globe]` section; it runs at 15 FPS by default. Included
+  in the simulator, plugin settings and Random selection.
+- The Globe screensaver can tour your own photo book: a `places.json` file and photos on the
+  Internal Storage share.
+- The Photo Manager has a Globe tab: add photos from your phone, placed by their date and
+  location (HEIC included), search for a town when a photo has none, and rename, move or
+  delete places.
+- Photo book places are grouped in albums; choose one, or all of them, to show on the globe.
 
 ## [0.4.3] - 2026-11-24
 

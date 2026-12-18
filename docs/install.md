@@ -123,6 +123,9 @@ The photo manager defaults to:
 http://volumio.local:3018/photos
 ```
 
+Its **Globe** tab builds the [Globe screensaver photo book](screensavers.md#photo-book) from
+phone photos.
+
 If port `3018` is unavailable, the Settings page shows an unavailable-port
 message. Change **Photo Manager Port** to an unused port from `1024` to
 `65535` and save.

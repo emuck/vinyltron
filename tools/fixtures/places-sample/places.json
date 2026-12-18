@@ -1,0 +1,169 @@
+{
+ "places": [
+  {
+   "name": "Sample Harbour Walk",
+   "city": "Portland",
+   "state": "OR",
+   "country": "United States",
+   "lat": 45.52,
+   "lng": -122.68,
+   "date": "2014-03-14",
+   "dates": [
+    "2014-03-14",
+    "2026-01-01"
+   ],
+   "visits": 24,
+   "photos": [
+    "photo_01.png",
+    "photo_02.png",
+    "photo_03.png"
+   ]
+  },
+  {
+   "name": "Sample Old Market",
+   "city": "Austin",
+   "state": "TX",
+   "country": "United States",
+   "lat": 30.27,
+   "lng": -97.74,
+   "date": "2015-03-14",
+   "dates": [
+    "2015-03-14",
+    "2026-02-01"
+   ],
+   "visits": 5,
+   "photos": [
+    "photo_04.png"
+   ]
+  },
+  {
+   "name": "Sample River Path",
+   "city": "Munich",
+   "country": "Deutschland",
+   "lat": 48.14,
+   "lng": 11.58,
+   "date": "2016-03-14",
+   "dates": [
+    "2016-03-14",
+    "2026-03-01"
+   ],
+   "visits": 12,
+   "photos": [
+    "photo_05.png",
+    "photo_06.png"
+   ]
+  },
+  {
+   "name": "Sample City Garden",
+   "city": "Edinburgh",
+   "country": "Scotland",
+   "lat": 55.95,
+   "lng": -3.19,
+   "date": "2017-03-14",
+   "dates": [
+    "2017-03-14",
+    "2017-04-01",
+    "2026-04-01"
+   ],
+   "visits": 2
+  },
+  {
+   "name": "Sample Hill Lookout",
+   "city": "Kyoto",
+   "country": "日本",
+   "lat": 35.01,
+   "lng": 135.77,
+   "date": "2018-03-14",
+   "dates": [
+    "2018-03-14",
+    "2018-05-01",
+    "2026-05-01"
+   ],
+   "visits": 3,
+   "photos": [
+    "photo_07.png"
+   ]
+  },
+  {
+   "name": "Sample Station Hall",
+   "city": "Melbourne",
+   "state": "VIC",
+   "country": "Australia",
+   "lat": -37.81,
+   "lng": 144.96,
+   "date": "2019-03-14",
+   "dates": [
+    "2019-03-14",
+    "2019-06-01",
+    "2026-06-01"
+   ],
+   "visits": 7,
+   "photos": [
+    "photo_08.png",
+    "photo_09.png"
+   ]
+  },
+  {
+   "name": "Sample Lakeside Pier",
+   "city": "Santiago",
+   "country": "Chile",
+   "lat": -33.45,
+   "lng": -70.67,
+   "date": "2020-03-14",
+   "dates": [
+    "2020-03-14",
+    "2020-07-01",
+    "2026-07-01"
+   ],
+   "visits": 1
+  },
+  {
+   "name": "Sample Museum Steps",
+   "city": "Nairobi",
+   "country": "Kenya",
+   "lat": -1.29,
+   "lng": 36.82,
+   "date": "2021-03-14",
+   "dates": [
+    "2021-03-14",
+    "2021-08-01",
+    "2026-08-01"
+   ],
+   "visits": 1,
+   "photos": [
+    "photo_10.png"
+   ]
+  },
+  {
+   "name": "Sample Corner Square",
+   "city": "Bergen",
+   "country": "Norway",
+   "lat": 60.39,
+   "lng": 5.32,
+   "date": "2022-03-14",
+   "dates": [
+    "2022-03-14",
+    "2022-09-01",
+    "2026-09-01"
+   ],
+   "visits": 4
+  },
+  {
+   "name": "Sample Sea Wall",
+   "city": "Montreal",
+   "state": "QC",
+   "country": "Canada",
+   "lat": 45.5,
+   "lng": -73.57,
+   "date": "2023-03-14",
+   "dates": [
+    "2023-03-14",
+    "2026-01-01"
+   ],
+   "visits": 9,
+   "photos": [
+    "photo_11.png"
+   ]
+  }
+ ]
+}

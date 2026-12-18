@@ -11,12 +11,16 @@ from urllib.parse import parse_qs, urlparse
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT_DIR)
 
-from screensavers import BriansBrain, BRIANS_BRAIN_PALETTES, ChaosGame, GravityBallet, GrayScott, LangtonsAnt, Lissajous, RadarGarden, RainOnGlass  # noqa: E402
+from screensavers import BriansBrain, BRIANS_BRAIN_PALETTES, ChaosGame, Globe, GravityBallet, GrayScott, LangtonsAnt, Lissajous, RadarGarden, RainOnGlass  # noqa: E402
 from weather import MockWeatherRenderer  # noqa: E402
 
 
 WIDTH = 64
 HEIGHT = 64
+# Chosen in the page by name, so requests cannot point at arbitrary folders.
+GLOBE_DATA = {'sample': os.path.join(ROOT_DIR, 'tools', 'fixtures', 'places-sample'), 'none': ''}
+GLOBE_PARAMS = ('spin_seconds', 'graticule_degrees', 'supersample', 'borders',
+                'show_back', 'terminator', 'background', 'zoom', 'target', 'spin_hold_seconds', 'data_dir', 'pick_mode', 'show_photos', 'show_place_dots')
 
 
 HTML = """<!doctype html>
@@ -159,7 +163,110 @@ HTML = """<!doctype html>
       <option value="4">Slow</option>
       <option value="6" selected>Medium</option>
       <option value="10">Fast</option>
+      <option value="15">15 fps (Globe)</option>
     </select>
+
+    <div id="globeFields" hidden>
+      <label for="zoom">City Tour</label>
+      <select id="zoom" class="globe">
+        <option value="1">On</option>
+        <option value="0">Spin only</option>
+      </select>
+      <label for="book">Photo Book</label>
+      <select id="book" class="globe">
+        <option value="sample">Sample book</option>
+        <option value="mine">My book (--globe-data)</option>
+        <option value="none">None (city tour)</option>
+      </select>
+      <label for="pick_mode">Pick Places</label>
+      <select id="pick_mode" class="globe">
+        <option value="even">Even</option>
+        <option value="recent">Recent</option>
+        <option value="on_this_day">On this day</option>
+      </select>
+      <label for="show_photos">Photos</label>
+      <select id="show_photos" class="globe">
+        <option value="1">On</option>
+        <option value="0">Off</option>
+      </select>
+      <label for="show_place_dots">Place Dots</label>
+      <select id="show_place_dots" class="globe">
+        <option value="1">On</option>
+        <option value="0">Off</option>
+      </select>
+      <label for="target">One City (testing)</label>
+      <select id="target" class="globe">
+        <option value="">Random</option>
+        <option value="San Francisco">San Francisco</option>
+        <option value="New York">New York</option>
+        <option value="Anchorage">Anchorage</option>
+        <option value="Mexico City">Mexico City</option>
+        <option value="Rio de Janeiro">Rio de Janeiro</option>
+        <option value="Buenos Aires">Buenos Aires</option>
+        <option value="Reykjavik">Reykjavik</option>
+        <option value="London">London</option>
+        <option value="Brussels">Brussels</option>
+        <option value="Copenhagen">Copenhagen</option>
+        <option value="Tromso">Tromso</option>
+        <option value="Berlin">Berlin</option>
+        <option value="Cairo">Cairo</option>
+        <option value="Cape Town">Cape Town</option>
+        <option value="Mumbai">Mumbai</option>
+        <option value="Singapore">Singapore</option>
+        <option value="Tokyo">Tokyo</option>
+        <option value="Petropavlovsk">Petropavlovsk</option>
+        <option value="Sydney">Sydney</option>
+        <option value="Suva">Suva</option>
+        <option value="Auckland">Auckland</option>
+      </select>
+      <label for="spin_hold_seconds">Spin Between Cities (seconds)</label>
+      <select id="spin_hold_seconds" class="globe">
+        <option value="30">30</option>
+        <option value="5">5</option>
+        <option value="1">1</option>
+        <option value="60">60</option>
+      </select>
+      <label for="spin_seconds">Spin (seconds)</label>
+      <select id="spin_seconds" class="globe">
+        <option value="60">60</option>
+        <option value="30">30</option>
+        <option value="15">15</option>
+        <option value="120">120</option>
+      </select>
+      <label for="graticule_degrees">Graticule</label>
+      <select id="graticule_degrees" class="globe">
+        <option value="30">30 degrees</option>
+        <option value="15">15 degrees</option>
+        <option value="0">Off</option>
+      </select>
+      <label for="borders">Borders</label>
+      <select id="borders" class="globe">
+        <option value="1">On</option>
+        <option value="0">Off</option>
+      </select>
+      <label for="show_back">Glass Globe</label>
+      <select id="show_back" class="globe">
+        <option value="0">Off</option>
+        <option value="1">On</option>
+      </select>
+      <label for="terminator">Day/Night</label>
+      <select id="terminator" class="globe">
+        <option value="0">Off</option>
+        <option value="1">On</option>
+      </select>
+      <label for="supersample">Supersample</label>
+      <select id="supersample" class="globe">
+        <option value="4">4x</option>
+        <option value="3">3x</option>
+        <option value="2">2x</option>
+        <option value="1">1x</option>
+      </select>
+      <label for="background">Background</label>
+      <select id="background" class="globe">
+        <option value="black">Black</option>
+        <option value="navy">Navy</option>
+      </select>
+    </div>
 
     <label for="resetSeconds">Reset Interval</label>
     <input id="resetSeconds" type="number" min="0" value="300">
@@ -378,8 +485,11 @@ HTML = """<!doctype html>
     const toml = $('toml');
     const status = $('status');
 
+    const globeInputs = Array.from(document.querySelectorAll('select.globe'));
+
     function qs() {
       return new URLSearchParams({
+        ...Object.fromEntries(globeInputs.map((input) => [input.id, input.value])),
         engine: engine.value,
         palette: palette.value,
         fps: fps.value,
@@ -448,6 +558,7 @@ HTML = """<!doctype html>
       resetSeconds.previousElementSibling.hidden = engine.value === 'weather';
       seed.hidden = engine.value === 'weather';
       seed.previousElementSibling.hidden = engine.value === 'weather';
+      $('globeFields').hidden = engine.value !== 'globe';
       densityField.hidden = engine.value !== 'brians_brain';
       antCountField.hidden = engine.value !== 'langtons_ant';
       stepsPerFrameField.hidden = engine.value !== 'langtons_ant';
@@ -520,6 +631,28 @@ HTML = """<!doctype html>
         lines.push(`drift_speed = ${parseInt(driftSpeed.value, 10)}`);
       }
       lines.push(`seed = ${tomlString(seed.value)}`);
+      if (engine.value === 'globe') {
+        const bool = (id) => ($(id).value === '1' ? 'true' : 'false');
+        lines.splice(5, 2);  // [globe] owns the palette and frame rate
+        lines.push(
+          '',
+          '[globe]',
+          `palette = ${tomlString(palette.value)}`,
+          `fps = ${parseInt(fps.value, 10)}`,
+          `spin_seconds = ${$('spin_seconds').value}`,
+          `graticule_degrees = ${$('graticule_degrees').value}`,
+          `borders = ${bool('borders')}`,
+          `show_back = ${bool('show_back')}`,
+          `terminator = ${bool('terminator')}`,
+          `supersample = ${$('supersample').value}`,
+          `background = ${tomlString($('background').value)}`,
+          `zoom = ${bool('zoom')}`,
+          `spin_hold_seconds = ${$('spin_hold_seconds').value}`,
+          `pick_mode = ${tomlString($('pick_mode').value)}`,
+          `show_photos = ${bool('show_photos')}`,
+          `show_place_dots = ${bool('show_place_dots')}`,
+        );
+      }
       return lines.join('\\n');
     }
 
@@ -617,8 +750,18 @@ HTML = """<!doctype html>
       $('copyToml').textContent = 'Copied';
       setTimeout(() => { $('copyToml').textContent = 'Copy Config Snippet'; }, 1000);
     });
-    for (const input of [engine, palette, fps, resetSeconds, density, antCount, stepsPerFrame, pointsPerFrame, fade, rotationSpeed, feed, kill, gridScale, freqA, freqB, driftSpeed, weatherCondition, weatherNight, moonPhase, secondaryMetric, seed]) {
+    for (const input of [engine, palette, fps, resetSeconds, density, antCount, stepsPerFrame, pointsPerFrame, fade, rotationSpeed, feed, kill, gridScale, freqA, freqB, driftSpeed, weatherCondition, weatherNight, moonPhase, secondaryMetric, seed, ...globeInputs]) {
       input.addEventListener('change', async () => {
+        if (input === engine) {
+          // Globe has its own default palette and frame rate.
+          if (engine.value === 'globe') {
+            palette.value = 'amber';
+            fps.value = '15';
+          } else if (palette.value === 'amber') {
+            palette.value = 'cyan_amber';
+            fps.value = '6';
+          }
+        }
         updateLabels();
         await resetEngine();
       });
@@ -678,7 +821,7 @@ class EngineRegistry:
             params['moon_phase'],
             params['secondary_metric'],
             params['seed'],
-        )
+        ) + tuple(params[name] for name in GLOBE_PARAMS)
 
     def _new_engine(self, params):
         if params['engine'] == 'langtons_ant':
@@ -718,6 +861,9 @@ class EngineRegistry:
                 grid_scale=params['grid_scale'],
                 seed=params['seed'],
             )
+        if params['engine'] == 'globe':
+            return Globe(WIDTH, HEIGHT, palette=params['palette'], seed=params['seed'],
+                         persist=False, **{name: params[name] for name in GLOBE_PARAMS})
         if params['engine'] == 'gravity_ballet':
             return GravityBallet(WIDTH, HEIGHT, palette=params['palette'], seed=params['seed'])
         if params['engine'] == 'rain_on_glass':
@@ -812,7 +958,26 @@ def request_params(query):
         moon_phase = 0.55
     secondary_metric = values.get('secondary_metric', ['humidity'])[0]
     seed = values.get('seed', [''])[0]
+
+    def flag(name, default):
+        return values.get(name, [default])[0] == '1'
+
     return {
+        # The Globe engine clamps these itself.
+        'spin_seconds': values.get('spin_seconds', ['60'])[0],
+        'graticule_degrees': values.get('graticule_degrees', ['30'])[0],
+        'supersample': values.get('supersample', ['4'])[0],
+        'borders': flag('borders', '1'),
+        'show_back': flag('show_back', '0'),
+        'terminator': flag('terminator', '0'),
+        'background': values.get('background', ['black'])[0],
+        'zoom': flag('zoom', '1'),
+        'target': values.get('target', [''])[0],
+        'data_dir': GLOBE_DATA.get(values.get('book', ['sample'])[0], ''),
+        'pick_mode': values.get('pick_mode', ['even'])[0],
+        'show_photos': flag('show_photos', '1'),
+        'show_place_dots': flag('show_place_dots', '1'),
+        'spin_hold_seconds': values.get('spin_hold_seconds', ['30'])[0],
         'engine': engine,
         'palette': palette,
         'density': max(0.02, min(0.45, density)),
@@ -854,12 +1019,13 @@ class Handler(BaseHTTPRequestHandler):
                     {'id': 'gravity_ballet', 'label': "Gravity Ballet"},
                     {'id': 'rain_on_glass', 'label': "Rain on Glass"},
                     {'id': 'radar_garden', 'label': "Radar Garden"},
+                    {'id': 'globe', 'label': "Globe"},
                     {'id': 'weather', 'label': "Weather"},
                 ],
                 'palettes': [
                     {'id': name, 'label': labelize(name)}
                     for name in BRIANS_BRAIN_PALETTES
-                ],
+                ] + [{'id': 'amber', 'label': 'Amber (Globe only)'}],
             })
             return
         if parsed.path == '/api/frame':
@@ -920,8 +1086,11 @@ def main():
     parser = argparse.ArgumentParser(description='Vinyltron 64x64 matrix simulator')
     parser.add_argument('--host', default='127.0.0.1')
     parser.add_argument('--port', default=8765, type=int)
+    parser.add_argument('--globe-data', help='folder built by places.json and photos/')
     args = parser.parse_args()
 
+    if args.globe_data:
+        GLOBE_DATA['mine'] = os.path.abspath(os.path.expanduser(args.globe_data))
     server = ThreadingHTTPServer((args.host, args.port), Handler)
     print(f"Vinyltron matrix simulator: http://{args.host}:{args.port}")
     try:

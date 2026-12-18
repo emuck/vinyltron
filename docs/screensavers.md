@@ -11,7 +11,7 @@ Open Vinyltron Settings and set:
 
 - **Idle Mode**: `Screensaver`
 - **Screensaver**: `Brian's Brain`, `Langton's Ant`, `Chaos Game`, `Reaction-Diffusion`,
-  `Lissajous`, `Gravity Ballet`, `Rain on Glass`, `Radar Garden`, or `Random`
+  `Lissajous`, `Gravity Ballet`, `Rain on Glass`, `Radar Garden`, `Globe`, or `Random`
 - **Palette**: choose a color pair or `Random`
 - **Speed**: `Slow`, `Medium`, or `Fast`
 - **Reset Interval**: seconds between random state resets, or `0` to disable
@@ -43,6 +43,201 @@ and the web UI finish coming up. If `/status` never reports `ready`, Vinyltron s
 idle display anyway after 5 minutes so the matrix doesn't stay blank indefinitely.
 
 It stops on playback artwork, display off, config reload, service stop, and shutdown.
+
+## Globe
+
+A wireframe Earth, anti-aliased by drawing at 4x and downsampling. It spins, then visits a
+place: it flies there, zooms from the whole globe to the country and then the metro area,
+pulses a marker, scrolls the name along the bottom and zooms back out.
+
+- **Globe:** coastlines, country borders, a 30 degree graticule and the limb.
+- **Country:** finer coastlines and borders, lakes, and state lines for large countries.
+- **City:** about 135 km across, with urban areas, rivers and lakes. There are no streets.
+
+With nothing to set up it tours 330 national capitals and major cities, labelled like
+"Denver, CO" or "Tokyo, Japan". Add a [photo book](#photo-book) and it tours your own places
+instead. The tour carries on where it left off when the screensaver is reset or interrupted.
+
+![Globe screensaver](images/screenshot-globe.png)
+
+Globe is part of the Random engine rotation. Its settings live in `[globe]` in
+`config.toml`:
+
+```toml
+[globe]
+palette = "amber"        # amber | shared | cyan_amber | green_magenta | blue_red | white_violet
+fps = 15                 # replaces [screensaver].fps for this engine; clamped to 2-24
+spin_seconds = 60
+tilt_degrees = 23.4
+graticule_degrees = 30   # 0 disables
+borders = true
+show_back = false        # "glass globe": faint far-side lines
+terminator = false       # dim the night side using the current UTC time
+supersample = 4          # 1-4
+background = "black"     # black | navy
+coast_brightness = 1.0
+borders_brightness = 0.40
+graticule_brightness = 0.12
+limb_brightness = 0.25
+back_brightness = 0.08
+zoom = true              # false only spins
+spin_hold_seconds = 30   # spinning time between city visits
+hold_seconds = 8
+zoom_in_seconds = 4
+zoom_out_seconds = 3
+city_radius = 3000       # larger zooms in further
+urban_brightness = 0.30
+states_brightness = 0.22
+rivers_brightness = 0.35
+lakes_brightness = 0.60
+data_dir = "/data/INTERNAL/Vinyltron/places"   # your photo book
+pick_mode = "even"       # even | on_this_day | recent
+prefer_photos = true     # only visit places that have photos, if any do
+home_country = ""        # optional, e.g. "United States"
+home_share = 0.66        # even mode, with home_country: its share of visits
+show_place_dots = true
+show_photos = true
+photo_seconds = 4
+max_photos = 3
+```
+
+The plugin's **Speed** setting does not affect Globe. The **Palette** setting affects it
+only when set to `Random`, or when `[globe].palette = "shared"`. Brightness values apply
+before the display's gamma correction, so dim elements look much fainter on the panel
+than in the simulator.
+
+Geometry is [Natural Earth](https://www.naturalearthdata.com/) 1:110m, 1:50m and 1:10m
+(public domain), prebuilt into `assets/globe/` (about 2.3 MB). Rebuild it on a development machine with
+`python3 tools/build-globe-data.py`.
+
+### Photo book
+
+A photo book is a folder with a `places.json` file and a `photos/` folder. On the player it
+is `Vinyltron/places/` on the **Internal Storage** network share (`data_dir`). Nothing is
+uploaded anywhere, and plugin updates leave it alone.
+
+#### Albums
+
+Every place belongs to one album, so different collections stay apart. On the Photo Manager's
+**Globe** tab, **Show on the globe** picks one album, or all of them; the globe changes
+straight away. Choose or type the album when adding photos, and move a place with **Edit**.
+Places that name no album are in **My Photos**.
+
+#### From your phone
+
+Open the [Photo Manager](install.md) (the URL is in the plugin's Idle Image settings) and either:
+
+- on the **Globe** tab, tap **Add Photos to Globe**; or
+- on the **Idle Photos** tab, add photos as usual: **Add to Globe photo book** is ticked, so
+  they are used in both places. Untick it first to keep them out of the book.
+
+The player reads each photo's date and location (JPEG or HEIC) and names the nearest town from
+an offline list. A photo taken within 150 m of a place in the same album joins it. If a photo has no
+location, you search for the town. The **Globe** tab lists the places, where you can rename,
+redate, move or delete them. The Photo Manager has no password: anyone on your network can
+see and change these places.
+
+The player keeps only a 64x64 copy of each photo, without its metadata. The previous version
+of `places.json` is saved as `places.json.bak`.
+
+#### Writing the file yourself
+
+```json
+{"places": [
+  {"name": "Old Harbour", "city": "Copenhagen", "country": "Denmark",
+   "lat": 55.68, "lng": 12.59, "date": "2025-06-14", "photos": ["harbour.jpg"]},
+  {"name": "Trailhead", "city": "Moab", "state": "UT", "country": "United States",
+   "lat": 38.57, "lng": -109.55}
+]}
+```
+
+| Field | Meaning |
+|---|---|
+| `lat`, `lng` | Required. South and west are negative. |
+| `name`, `city`, `state`, `country` | Scroll along the bottom. US places show the state code. |
+| `date` | `YYYY-MM-DD` or `YYYY-MM`; shown as `Jun 2025`. |
+| `dates`, `visits` | Optional: every visit date (for `on_this_day`), and a count (brighter dot). |
+| `album` | Optional album name. |
+| `source` | Optional. A tool that rebuilds a book can set it (for example `import`); the Photo Manager changes it to `edited` when you change the place, so a rebuild can keep your changes. |
+| `photos` | File names in `photos/`. JPEG or PNG, any size; they are turned upright and cropped square. For iPhone HEIC files, use the Photo Manager. |
+
+Every place is a dot on the globe. The tour visits the places that have photos (all places if
+none do), each with equal odds, whatever the visit counts. The tour draws from the album chosen
+under **Show on the globe**, or from every album.
+
+#### Favouring one country
+
+By default every place has equal odds. To visit one country more often, set both options in
+`[globe]`:
+
+```toml
+home_country = "United States"   # a country name or code such as US, UK
+home_share = 0.66                # 0 to 1; the share of visits to that country
+```
+
+Each visit first picks home or abroad (66% home here), then a place at random within that
+group, so a place visited once is as likely as one visited often. Notes:
+
+- It applies to whatever the globe is showing, the chosen album or all albums, and the same
+  percentage is used for every album. There is no setting per album.
+- If the shown places are all at home or all abroad, there is nothing to split and every place
+  has equal odds.
+- A mostly home album with a few places abroad sends `1 - home_share` of its visits to those few
+  places. Clear `home_country` for such an album.
+- It only applies to `pick_mode = "even"`.
+- Leave `home_country` empty to turn it off.
+The file is re-read after you change it. If it has a mistake, the log says where and the city
+tour carries on.
+
+The characters shown are those of the Latin pixel font; others are left out.
+
+Preview a book with `python3 tools/matrix-sim.py --globe-data FOLDER`.
+
+#### Troubleshooting: no location found
+
+**Test a photo.** Add it on the **Globe** tab. The result says either *Location read from the
+photo* or *No location in this photo*. Nothing is stored until it has a location, so this is
+safe to try (choose **Skip** to discard it). A photo already in the chosen album reports *Already in* that album.
+
+To test a file directly, on a computer with Pillow or on the player:
+
+```bash
+python3 /data/plugins/user_interface/vinyltron/vinyltron/photo_book.py check photo.heic
+```
+
+It prints the date and location it finds, or `NOT FOUND`. (Reading HEIC needs `heif-convert`,
+which the plugin installs on the player.)
+
+**If it is not found,** check in this order:
+
+1. **Does the photo have a location at all?** In the iPhone Photos app, swipe up on it: a map
+   appears if it does. If it does not, for future photos allow it under **Settings → Privacy &
+   Security → Location Services → Camera**.
+2. **Did the phone remove it while uploading?** In the photo picker, tap **Options** and make
+   sure **Location** is on, then add the photo again.
+3. **Was it taken from inside the upload page?** Safari can leave the location off photos taken
+   with **Take Photo**. Take it with the Camera app first, then pick it from the library.
+4. **Did it arrive from a message or social app?** Those copies often have no location. Use the
+   original.
+
+You can always choose the town by hand instead.
+
+### Performance
+
+`python3 tools/bench-globe.py` on a Raspberry Pi 3B (Python 3.11.2, Pillow 9.5.0,
+2026-12-10, daemon running), default settings, `frame()` time:
+
+| Mode | Mean | p95 | Max |
+|---|---|---|---|
+| spinning globe | 22.6 ms | 25.9 ms | 29.2 ms |
+| `--zoom city` (redrawn every frame) | 16.0 ms | 35.1 ms | 53.0 ms |
+| `--zoom cycle` (21 full city visits) | 12.8 ms | 32.1 ms | 55.4 ms |
+
+With `--places 1000` (a photo book's dots, text and photos): spinning 29.9 ms mean /
+34.0 ms p95, city zoom 41.0 ms p95, full cycle 34.9 ms p95 and 62.3 ms max. Photos are
+decoded in the background; a 12 megapixel JPEG takes about 0.1 s and a PNG about 1.5 s.
+
+Glass globe and day/night together roughly double the spinning cost (44 ms mean).
 
 ## Radar Garden
 
