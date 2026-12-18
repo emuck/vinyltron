@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -93,6 +94,37 @@ class AddTests(Book):
             chunks.append(data[at + 4:at + 8])
             at += size + 12
         self.assertEqual(set(chunks), {b'IHDR', b'IDAT', b'IEND'})
+
+    def test_adding_again_repairs_a_missing_photo(self):
+        self.add('a.jpg')
+        (entry,) = self.entries()
+        stored = pathlib.Path(self.data, 'photos', entry['photos'][0])
+        stored.unlink()
+        self.assertNotIn('duplicate', self.add('a.jpg'))
+        self.assertTrue(stored.is_file())
+
+    def test_a_failed_write_leaves_the_old_photo_whole_and_no_litter(self):
+        self.add('a.jpg')
+        (entry,) = self.entries()
+        stored = pathlib.Path(self.data, 'photos', entry['photos'][0])
+        before = stored.read_bytes()
+        with mock.patch.object(photo_book.os, 'replace', side_effect=OSError('disk full')):
+            with self.assertRaises(OSError):
+                self.add('a.jpg', album='Another')
+        self.assertEqual(stored.read_bytes(), before)
+        self.assertEqual(sorted(os.listdir(stored.parent)), [stored.name])
+
+    def test_a_link_where_a_photo_belongs_is_replaced_not_followed(self):
+        self.add('a.jpg')
+        (entry,) = self.entries()
+        stored = pathlib.Path(self.data, 'photos', entry['photos'][0])
+        outside = pathlib.Path(self.folder, 'outside.txt')
+        outside.write_text('keep me')
+        stored.unlink()
+        stored.symlink_to(outside)
+        self.assertNotIn('duplicate', self.add('a.jpg'))
+        self.assertEqual(outside.read_text(), 'keep me')
+        self.assertTrue(stored.is_file() and not stored.is_symlink())
 
     def test_an_album_is_one_album_however_it_is_spaced(self):
         self.add('a.jpg', album='Summer  Trips')

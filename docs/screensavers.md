@@ -186,8 +186,10 @@ group, so a place visited once is as likely as one visited often. Notes:
   places. Clear `home_country` for such an album.
 - It only applies to `pick_mode = "even"`.
 - Leave `home_country` empty to turn it off.
-The file is re-read after you change it. If it has a mistake, the log says where and the city
-tour carries on.
+Changes made in the Photo Manager reach the running globe a few seconds after you stop editing
+(the player reloads once). A file you edit by hand is picked up at the next reset (`[screensaver]
+reset_seconds`), or when the player restarts. If it has a mistake, the log says where and the city
+tour carries on. A photo that is a link to another file is ignored.
 
 The characters shown are those of the Latin pixel font; others are left out.
 

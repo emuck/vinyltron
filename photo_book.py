@@ -11,12 +11,13 @@ import argparse
 import contextlib
 import fcntl
 import hashlib
+import io
 import json
 import math
 import os
 import re
-import shutil
 import sys
+import tempfile
 import time
 import unicodedata
 from pathlib import Path
@@ -123,6 +124,25 @@ def search_towns(query):
 
 # ── The book ─────────────────────────────────────────────────────────────────
 
+def _is_plain_file(path):
+    return os.path.isfile(path) and not os.path.islink(path)
+
+
+def _write_file(path, data):
+    """Write beside it, then replace: a failure leaves the old file whole, and a link
+    in the way is replaced rather than followed."""
+    handle, temporary = tempfile.mkstemp(dir=os.path.dirname(path) or '.', prefix='.tmp-')
+    try:
+        with os.fdopen(handle, 'wb') as stream:
+            stream.write(data)
+        os.chmod(temporary, 0o644)
+        os.replace(temporary, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.remove(temporary)
+        raise
+
+
 @contextlib.contextmanager
 def _locked(data_dir):
     """(book, save) with one writer at a time; call save() to keep changes."""
@@ -143,11 +163,11 @@ def _locked(data_dir):
                 raise BookError('places.json has a mistake, so nothing was changed: %s' % error)
 
         def save():
-            if os.path.exists(path):
-                shutil.copyfile(path, path + '.bak')
-            with open(path + '.part', 'w', encoding='utf-8') as stream:
-                json.dump(book, stream, ensure_ascii=False, separators=(',', ':'))
-            os.replace(path + '.part', path)
+            real = os.path.realpath(path)  # a book kept elsewhere by a link stays there
+            if os.path.exists(real):
+                with open(real, 'rb') as stream:
+                    _write_file(real + '.bak', stream.read())
+            _write_file(real, json.dumps(book, ensure_ascii=False, separators=(',', ':')).encode('utf-8'))
 
         yield book, save
 
@@ -236,14 +256,16 @@ def add(data_dir, source, source_name='', chosen=None, album=''):
     with _locked(data_dir) as (book, save):
         entries = book['places']
         for entry in entries:
-            if name in (entry.get('photos') or ()) and _album(entry) == album:
+            if (name in (entry.get('photos') or ()) and _album(entry) == album
+                    and _is_plain_file(os.path.join(data_dir, 'photos', name))):
                 reply.update(duplicate=True, place=_summary(entry))
                 return reply
         picture = center_crop_square(ImageOps.exif_transpose(image).convert('RGB'))
         small = picture.resize((SIZE, SIZE), Image.LANCZOS)
         # Rebuilt from the pixels alone: no colour profile or other metadata comes along.
-        Image.frombytes('RGB', small.size, small.tobytes()).save(
-            os.path.join(data_dir, 'photos', name), format='PNG', optimize=True)
+        encoded = io.BytesIO()
+        Image.frombytes('RGB', small.size, small.tobytes()).save(encoded, format='PNG', optimize=True)
+        _write_file(os.path.join(data_dir, 'photos', name), encoded.getvalue())
 
         if chosen:  # a town centre: join only other unnamed uploads from that town
             matches = [e for e in entries if e.get('source') == 'upload' and not e.get('name')

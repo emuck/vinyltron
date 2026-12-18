@@ -50,10 +50,13 @@ jobs:
           python3 tools/test-photo-book.py
 
       - name: Validate shell scripts
-        run: bash -n plugin/install.sh plugin/uninstall.sh dev-install-plugin.sh tools/build-volumio-plugin.sh tools/install-volumio-plugin-zip.sh
+        run: bash -n plugin/install.sh plugin/uninstall.sh dev-install-plugin.sh tools/build-volumio-plugin.sh tools/install-volumio-plugin-zip.sh tools/test-package.sh
 
       - name: Validate config.toml
         run: python3 -c "import tomllib; tomllib.load(open('config.toml','rb')); print('config.toml OK')"
 
       - name: Build plugin package
         run: ./tools/build-volumio-plugin.sh
+
+      - name: Package holds only tracked files
+        run: ./tools/test-package.sh

@@ -48,6 +48,7 @@ ControllerVinyltron.prototype.onStart = function() {
 };
 
 ControllerVinyltron.prototype.onStop = function() {
+    if (this._bookReloadTimer) clearTimeout(this._bookReloadTimer);
     this._stopPhotoManager();
     return this._service('stop', 'plugin stop');
 };
@@ -897,9 +898,21 @@ ControllerVinyltron.prototype._photoBook = function(command, request, res, done)
                 self._json(res, 500, {ok: false, error: 'The photo book could not be updated'});
                 return;
             }
+            if (reply.ok && (reply.place || command === 'delete') && command !== 'show') self._scheduleBookReload();
             self._json(res, reply.ok ? 200 : 400, reply);
         });
     child.stdin.end(JSON.stringify(request));
+};
+
+// A running globe only re-reads the book when it restarts, so once edits stop (a batch of
+// uploads counts as one) the daemon is asked to reload.
+ControllerVinyltron.prototype._scheduleBookReload = function() {
+    var self = this;
+    if (self._bookReloadTimer) clearTimeout(self._bookReloadTimer);
+    self._bookReloadTimer = setTimeout(function() {
+        self._bookReloadTimer = null;
+        self._service('reload', 'photo book changed');
+    }, 8000);
 };
 
 ControllerVinyltron.prototype._addToPhotoBook = function(body, res) {
@@ -949,7 +962,8 @@ ControllerVinyltron.prototype._safePlacesPhotoPath = function(encoded) {
         IMAGE_EXTENSIONS.indexOf(path.extname(filename).toLowerCase()) === -1) return null;
     var photoPath = path.join(this._placesFolder(), 'photos', filename);
     try {
-        return fs.statSync(photoPath).isFile() ? photoPath : null;
+        // lstat: a link inside the folder must not lead to some other file
+        return fs.lstatSync(photoPath).isFile() ? photoPath : null;
     } catch (e) {
         return null;
     }

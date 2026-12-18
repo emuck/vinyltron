@@ -62,7 +62,8 @@ def _place(raw, photo_dir) -> Place:
     # Bare file names only: a photo book must not reach outside its photos folder.
     photos = tuple(p for p in raw.get('photos') or ()
                    if isinstance(p, str) and p == os.path.basename(p) and not p.startswith('.')
-                   and os.path.isfile(os.path.join(photo_dir, p)))
+                   and os.path.isfile(os.path.join(photo_dir, p))
+                   and not os.path.islink(os.path.join(photo_dir, p)))
     name = _text(raw, 'name')
     album = album_name(raw.get('album'))
     identity = '%s|%.5f|%.5f|%s' % (name, lat, lng, album)
@@ -93,7 +94,7 @@ def load_places(data_dir):
     for raw in entries:
         try:
             place = _place(raw, photo_dir)
-        except (AttributeError, KeyError, TypeError, ValueError):
+        except (AttributeError, KeyError, OverflowError, TypeError, ValueError):
             skipped += 1
             continue
         missing += len(raw.get('photos') or ()) - len(place.photos)

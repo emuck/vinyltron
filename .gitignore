@@ -12,4 +12,7 @@ TONE.md
 tools/.cache/
 # Photo books are personal; only the made-up fixture is committed.
 places.json
+places.json.*
 !tools/fixtures/places-sample/places.json
+/photos/
+/places/

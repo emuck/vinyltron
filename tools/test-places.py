@@ -3,6 +3,7 @@ import json
 import math
 import pathlib
 import random
+import shutil
 import sys
 import tempfile
 import unittest
@@ -15,6 +16,7 @@ from PIL import Image, ImageChops, ImageStat  # noqa: E402
 
 import globe  # noqa: E402
 import places  # noqa: E402
+import screensavers  # noqa: E402
 from screensavers import Globe  # noqa: E402
 
 FIXTURE = ROOT / 'tools' / 'fixtures' / 'places-sample'
@@ -55,6 +57,21 @@ class DataTests(unittest.TestCase):
                 {'lat': 1, 'lng': 2, 'album': 'Summer  Trips'}, {'lat': 3, 'lng': 4, 'album': 'Other'}]}
             self.assertEqual([p.album for p in self.book(folder, json.dumps(book))], ['Summer Trips'])
             self.assertEqual(places.album_name('  '), places.DEFAULT_ALBUM)
+
+    def test_an_absurd_number_skips_that_place_only(self):
+        with tempfile.TemporaryDirectory() as folder:
+            loaded = self.book(folder, '{"places": [{"lat": 1, "lng": 2, "visits": 1e400}, {"lat": 3, "lng": 4}]}')
+            self.assertEqual([p.lat for p in loaded], [3.0])
+
+    def test_a_photo_that_is_a_link_is_left_out(self):
+        with tempfile.TemporaryDirectory() as folder, tempfile.TemporaryDirectory() as elsewhere:
+            photos = pathlib.Path(folder, 'photos')
+            photos.mkdir()
+            Image.new('RGB', (8, 8)).save(photos / 'real.png')
+            Image.new('RGB', (8, 8)).save(pathlib.Path(elsewhere, 'secret.png'))
+            (photos / 'link.png').symlink_to(pathlib.Path(elsewhere, 'secret.png'))
+            (place,) = self.book(folder, '{"places": [{"lat": 1, "lng": 2, "photos": ["real.png", "link.png"]}]}')
+            self.assertEqual(place.photos, ('real.png',))
 
     def test_dates_set_the_first_visit_and_the_days(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -130,6 +147,39 @@ class CityTests(unittest.TestCase):
         engine = Globe(64, 64, seed='s', target='Suva')
         strip, _ = engine._visit_for(engine.director.pick()[0])
         self.assertIsNotNone(strip)
+
+
+class StateTests(unittest.TestCase):
+    def setUp(self):
+        self.saved = screensavers._globe_state
+        self.addCleanup(setattr, screensavers, '_globe_state', self.saved)
+
+    def engine_for(self, folder, show):
+        entries = [{'lat': 10, 'lng': 10, 'album': 'A'}, {'lat': -20, 'lng': 30, 'album': 'B'}]
+        pathlib.Path(folder, 'places.json').write_text(json.dumps({'show': show, 'places': entries}))
+        return Globe(64, 64, data_dir=str(folder), persist=True)
+
+    def test_a_visit_in_another_album_is_not_carried_on(self):
+        with tempfile.TemporaryDirectory() as folder:
+            engine = self.engine_for(folder, 'B')
+            other = next(p for p in places.load_places(folder) if p.album == 'B')
+            elsewhere = ('not-in-the-book', 10.0, 10.0, '')
+            state = dict(engine.director.snapshot(), target=elsewhere)
+            screensavers._globe_state = state
+            self.assertNotEqual(self.engine_for(folder, 'B').director.target, elsewhere)
+            state = dict(engine.director.snapshot(), target=(other.id, other.lat, other.lng, ''))
+            screensavers._globe_state = state
+            self.assertEqual(self.engine_for(folder, 'B').director.target[0], other.id)
+
+    def test_damaged_geometry_means_no_layers_not_a_crash(self):
+        with tempfile.TemporaryDirectory() as folder:
+            shutil.copytree(ROOT / 'assets' / 'globe', folder, dirs_exist_ok=True)
+            data = pathlib.Path(folder, 'coast_50.bin')  # a tiled layer: its tile table is cut off
+            data.write_bytes(data.read_bytes()[:20])
+            self.addCleanup(setattr, screensavers, '_globe_data', screensavers._globe_data)
+            self.addCleanup(setattr, screensavers, '_GLOBE_ASSETS', screensavers._GLOBE_ASSETS)
+            screensavers._globe_data, screensavers._GLOBE_ASSETS = None, folder
+            self.assertEqual(screensavers._load_globe_data().layers, {})
 
 
 class PickTests(unittest.TestCase):
