@@ -240,6 +240,7 @@
                         {"value": "gravity_ballet", "label": "Gravity Ballet"},
                         {"value": "rain_on_glass", "label": "Rain on Glass"},
                         {"value": "radar_garden", "label": "Radar Garden"},
+                        {"value": "globe", "label": "Globe"},
                         {"value": "random", "label": "Random"}
                     ],
                     "doc": "Generated display used when Idle Mode is Screensaver. Random picks a different screensaver at startup and each reset interval."

@@ -27,6 +27,9 @@ Optional host/port:
 python3 tools/matrix-sim.py --host 127.0.0.1 --port 8765
 ```
 
+For the Globe screensaver, `--globe-data FOLDER` adds your own [photo book](screensavers.md#photo-book)
+to the Photo Book menu.
+
 ## What It Simulates
 
 The simulator mirrors Vinyltron's display handoff boundary:
@@ -48,7 +51,7 @@ The raw frame endpoint returns exactly:
 ## Current Controls
 
 - **Engine**: `Brian's Brain`, `Langton's Ant`, `Chaos Game`, `Reaction-Diffusion`,
-  `Lissajous`, `Gravity Ballet`, `Rain on Glass`, `Radar Garden`, or `Weather`
+  `Lissajous`, `Gravity Ballet`, `Rain on Glass`, `Radar Garden`, `Globe`, or `Weather`
 - **Palette**: color pair or gradient used by the selected engine
 
 Radar Garden previews the built-in `assets/idle.png` image and preserves its original

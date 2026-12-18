@@ -32,7 +32,7 @@ jobs:
 
       - name: Mixed rotation scheduler checks
         run: |
-          python3 -m pip install pillow requests
+          python3 -m pip install pillow requests toml
           python3 tools/test-mixed-rotation.py
           node tools/test-mixed-rotation.js
           python3 tools/test-pwm-setup.py
@@ -42,6 +42,12 @@ jobs:
         run: |
           python3 tools/test-radio-display.py
           python3 tools/test-scroll.py
+
+      - name: Globe screensaver checks
+        run: |
+          python3 tools/test-globe.py
+          python3 tools/test-places.py
+          python3 tools/test-photo-book.py
 
       - name: Validate shell scripts
         run: bash -n plugin/install.sh plugin/uninstall.sh dev-install-plugin.sh tools/build-volumio-plugin.sh tools/install-volumio-plugin-zip.sh

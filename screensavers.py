@@ -1,12 +1,392 @@
+import logging
 import math
+import os
 import random
+import threading
+import time
 from array import array
+from datetime import datetime, timezone
 from typing import Dict, List, NamedTuple, Tuple
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
+from globe import (DEMO_TARGETS, FLY, HOLD, LEVEL_UP, SPIN, ZOOM_IN, ZOOM_OUT, Camera, Director,
+                   GlobeData, Renderer, graticule, level_radius, next_level, sun_vector,
+                   unit_vector, view_half_angle)
+from places import DotField, Picker, TextStrip, describe, load_cities, load_font, load_photo, load_places
+
+
+log = logging.getLogger('vinyltron')
 
 RGB = Tuple[int, int, int]
+
+# (line, accent, accent_dim). The accents are for place markers.
+GLOBE_PALETTES: Dict[str, Tuple[RGB, RGB, RGB]] = {
+    'amber':         ((200, 218, 240), (245, 166, 35), (138, 155, 176)),
+    'cyan_amber':    ((0, 220, 255), (255, 160, 0), (130, 80, 0)),
+    'green_magenta': ((60, 255, 80), (255, 40, 220), (120, 0, 110)),
+    'blue_red':      ((50, 120, 255), (255, 35, 45), (130, 0, 20)),
+    'white_violet':  ((245, 245, 255), (150, 60, 255), (70, 0, 120)),
+}
+
+GLOBE_BACKGROUNDS: Dict[str, RGB] = {'black': (0, 0, 0), 'navy': (8, 13, 26)}
+
+_GLOBE_ASSETS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'assets', 'globe')
+_globe_data = None
+# Director state carried over when the daemon recreates the engine (periodic
+# reset, mixed rotation slot, playback), so the tour continues where it left off.
+_globe_state = None
+
+_GLOBE_TILED = ('coast_50', 'borders_50', 'states_50', 'lakes_50', 'coast_10', 'borders_10',
+                'urban_10', 'lakes_10', 'rivers_10')
+
+
+def _load_globe_data():
+    """Load the prebuilt layers once per process; the daemon recreates engines."""
+    global _globe_data
+    if _globe_data is None:
+        def path(name):
+            return os.path.join(_GLOBE_ASSETS, name + '.bin')
+
+        try:
+            paths = {'coast': path('coast_110'), 'borders': path('borders_110')}
+            paths.update((name, path(name)) for name in _GLOBE_TILED)
+            _globe_data = GlobeData.load(paths, countries=path('countries'))
+        except (OSError, ValueError) as error:
+            log.warning("Globe geometry unavailable (%s); drawing the graticule only", error)
+            return GlobeData({})
+    return _globe_data
+
+
+GLOBE_DATA_DIR = '/data/INTERNAL/Vinyltron/places'
+_book_cache = {}     # data_dir -> (mtime, (places, DotField) or None)
+_cities = None
+
+
+def _load_photo_book(data_dir):
+    """(places, dots) from data_dir, or None. Reloads when places.json changes."""
+    if not data_dir:
+        return None
+    try:
+        mtime = os.path.getmtime(os.path.join(data_dir, 'places.json'))
+    except OSError:
+        return None  # no photo book: the usual case
+    cached = _book_cache.get(data_dir)
+    if not cached or cached[0] != mtime:
+        try:
+            places = load_places(data_dir)
+            book = (places, DotField(places))
+            log.info("Globe loaded %d places from %s", len(places), data_dir)
+        except (OSError, ValueError) as error:
+            # A hand-written file: say what is wrong, once per edit.
+            log.warning("Globe cannot read places.json (%s); touring cities", error)
+            book = None
+        cached = _book_cache[data_dir] = (mtime, book)
+    return cached[1]
+
+
+def _load_city_tour():
+    global _cities
+    if _cities is None:
+        try:
+            _cities = load_cities(os.path.join(_GLOBE_ASSETS, 'cities.json'))
+        except (OSError, ValueError) as error:
+            log.warning("Globe city list unavailable: %s", error)
+            return []
+    return _cities
+
+
+def _number(value, default, low, high):
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        return default
+    if not math.isfinite(value):
+        return default
+    return max(low, min(high, value))
+
+
+class Globe:
+    """Wireframe Earth that spins, flies to a city and zooms in.
+
+    Geometry, projection and the camera director live in globe.py.
+    """
+
+    CROSSFADE_SECONDS = 0.4
+    PHOTO_FADE_SECONDS = 0.5
+    TEXT_SPEED = 24  # pixels per second
+    PULSE_SECONDS = 1.6
+    # Tile decoding allowed per frame; a still hold has time to spare.
+    PREFETCH_SECONDS = {FLY: 0.008, ZOOM_IN: 0.008, HOLD: 0.025}
+
+    def __init__(self, width: int, height: int, palette: str = 'amber', seed: str = '',
+                 fps=15, spin_seconds=60, tilt_degrees=23.4, graticule_degrees=30,
+                 borders=True, show_back=False, terminator=False, supersample=4,
+                 background='black', coast_brightness=1.0, borders_brightness=0.40,
+                 graticule_brightness=0.12, limb_brightness=0.25, back_brightness=0.08,
+                 zoom=True, spin_hold_seconds=30, hold_seconds=8, zoom_in_seconds=4,
+                 zoom_out_seconds=3, city_radius=3000, urban_brightness=0.30,
+                 states_brightness=0.22, rivers_brightness=0.35, lakes_brightness=0.60,
+                 target='', persist=None, data_dir=GLOBE_DATA_DIR, pick_mode='even',
+                 show_place_dots=True, show_photos=True, photo_seconds=4, max_photos=3,
+                 prefer_photos=True, home_country='', home_share=0.66,
+                 clock=time.monotonic):
+        self.width, self.height = int(width), int(height)
+        self.preferred_fps = int(_number(fps, 15, 2, 24))
+        self.last_frame_seconds = 0.0
+        self.terminator = bool(terminator)
+        self.back_brightness = _number(back_brightness, 0.08, 0.0, 1.0) if show_back else 0.0
+        self.limb_brightness = _number(limb_brightness, 0.25, 0.0, 1.0)
+        self._clock = clock
+        self._last_tick = None
+
+        self.data = _load_globe_data()
+        load_font()
+        self.graticule = graticule(_number(graticule_degrees, 30.0, 0.0, 90.0))
+        self.brightness = {
+            'graticule': _number(graticule_brightness, 0.12, 0.0, 1.0),
+            'coast': _number(coast_brightness, 1.0, 0.0, 1.0),
+            'borders': _number(borders_brightness, 0.40, 0.0, 1.0) if borders else 0.0,
+            'states': _number(states_brightness, 0.22, 0.0, 1.0) if borders else 0.0,
+            'urban': _number(urban_brightness, 0.30, 0.0, 1.0),
+            'rivers': _number(rivers_brightness, 0.35, 0.0, 1.0),
+            'lakes': _number(lakes_brightness, 0.60, 0.0, 1.0),
+        }
+
+        # Without a seed the phase follows the wall clock.
+        spin_seconds = _number(spin_seconds, 60.0, 5.0, 3600.0)
+        tilt = _number(tilt_degrees, 23.4, -90.0, 90.0)
+        rng = random.Random(seed or None)
+        if seed:
+            start = rng.uniform(-180.0, 180.0)
+        else:
+            start = -360.0 * (time.time() % spin_seconds) / spin_seconds
+            start = (start + 180.0) % 360.0 - 180.0
+        home = min(self.width, self.height) / 2.0 - 2.0
+
+        # The user's photo book if there is one, otherwise the built-in cities.
+        # target names one city and is for tests and the simulator.
+        wanted = str(target or '').strip().lower()
+        book = None if wanted else _load_photo_book(str(data_dir or ''))
+        places = book[0] if book else _load_city_tour()
+        targets = DEMO_TARGETS
+        if wanted:
+            targets = [t for t in DEMO_TARGETS if t[0].lower() == wanted] or DEMO_TARGETS
+            places = [p for p in places if p.city.lower() == wanted]
+        self.places = {p.id: p for p in places}
+        self.dots = book[1] if book and show_place_dots else None
+        self.photo_dir = os.path.join(str(data_dir), 'photos')
+        self.show_photos = bool(show_photos)
+        self.photo_seconds = _number(photo_seconds, 4.0, 1.0, 60.0)
+        self.max_photos = int(_number(max_photos, 3, 0, 10))
+        self.hold_seconds = _number(hold_seconds, 8.0, 1.0, 600.0)
+        self._visit = (None, None, [], None)  # (place id, text strip, photos, loader)
+        picker = (Picker(places, str(pick_mode).strip().lower(), rng, self.data.countries,
+                         prefer_photos=bool(prefer_photos), home_country=str(home_country),
+                         home_share=_number(home_share, 0.66, 0.0, 1.0))
+                  if places and not wanted else None)
+        # The demo target keeps its own name so that its label can be shown.
+        self._label = places[0].id if wanted and places else None
+
+        self.director = Director(
+            start, tilt=tilt, spin_seconds=spin_seconds, home_radius=home, zoom=bool(zoom),
+            spin_hold=_number(spin_hold_seconds, 30.0, 1.0, 3600.0),
+            hold_seconds=self.hold_seconds,
+            picker=picker, recent_limit=20 if picker else Director.RECENT,
+            hold_for=self._hold_for,
+            zoom_in_seconds=_number(zoom_in_seconds, 4.0, 1.0, 30.0),
+            zoom_out_seconds=_number(zoom_out_seconds, 3.0, 1.0, 30.0),
+            city_radius=_number(city_radius, 3000.0, 1200.0, 8000.0),
+            targets=targets, countries=self.data.countries, rng=rng,
+        )
+        self.persist = not seed and not wanted if persist is None else bool(persist)
+        if self.persist and _globe_state and self.director.zoom:
+            self.director.restore(_globe_state)
+        self.camera = Camera(tilt_degrees=tilt, lon_degrees=start, radius=home)
+        self.renderer = Renderer(
+            self.width, self.height,
+            supersample=int(_number(supersample, 4, 1, 4)),
+            line_color=GLOBE_PALETTES.get(palette, GLOBE_PALETTES['amber'])[0],
+            background=GLOBE_BACKGROUNDS.get(str(background).lower(), (0, 0, 0)),
+        )
+        self.line_color, self.accent, self.accent_dim = GLOBE_PALETTES.get(
+            palette, GLOBE_PALETTES['amber'])
+        self.level = next_level(0, self.director.radius)
+        self._outgoing = None  # (canvas, radius) of the level being faded out
+        self._canvas = None    # (canvas, radius) last drawn
+        self._mix = 1.0
+        self._prefetch = None
+        self._cache = (None, None)
+
+    def layers(self, level: int, centre, radius: float):
+        """Drawing layers for a level of detail, dimmest first."""
+        b = self.brightness
+        if level == 0:
+            fade = max(0.0, min(1.0, (LEVEL_UP[0] - radius) / (LEVEL_UP[0] - self.director.home_radius)))
+            return [(self.graticule, b['graticule'] * fade),
+                    (self.data.layers.get('borders', []), b['borders']),
+                    (self.data.layers.get('coast', []), b['coast'])]
+        angle = view_half_angle(self.width, self.height, level_radius(level, radius))
+
+        def tiles(name):
+            layer = self.data.tiled.get(name)
+            return layer.polylines(layer.tiles_near(centre, angle)) if layer else []
+
+        if level == 1:
+            return [(tiles('states_50'), b['states']), (tiles('borders_50'), b['borders']),
+                    (tiles('lakes_50'), b['lakes']), (tiles('coast_50'), b['coast'])]
+        return [(tiles('urban_10'), b['urban'], True), (tiles('rivers_10'), b['rivers']),
+                (tiles('borders_10'), b['borders']), (tiles('lakes_10'), b['lakes']),
+                (tiles('coast_10'), b['coast'])]
+
+    def _prefetch_tiles(self, place):
+        """Decode the target's tiles a few at a time, before the zoom needs them."""
+        centre = unit_vector(*place)
+        for name in _GLOBE_TILED:
+            layer = self.data.tiled.get(name)
+            if layer:
+                level = 1 if name.endswith('_50') else 2
+                angle = view_half_angle(self.width, self.height, level_radius(level, 0.0))
+                for key in layer.tiles_near(centre, angle):
+                    yield from layer.load_tile(key)
+
+    def _start_visit(self, place_id):
+        """Render the place's text and load its photos, off the frame loop."""
+        if place_id == self._visit[0]:
+            return
+        strip, photos, loader = None, [], None
+        place = self.places.get(place_id) or self.places.get(self._label)
+        if place:
+            strip = TextStrip(describe(place), {
+                'place': self.line_color, 'name': self.accent, 'detail': self.accent_dim})
+            names = place.photos[:self.max_photos] if self.show_photos else ()
+            if names:
+                loader = threading.Thread(target=self._load_photos, args=(names, photos), daemon=True)
+                loader.start()
+        self._visit = (place_id, strip, photos, loader)
+
+    def _load_photos(self, names, photos):
+        for name in names:
+            try:
+                photos.append(load_photo(os.path.join(self.photo_dir, name), self.width, self.height))
+            except Exception as error:  # one bad file must not end the screensaver
+                log.warning("Globe skipped photo %s: %s", name, error)
+
+    def _visit_for(self, place_id):
+        """The text strip and photos of a place, ready to show."""
+        self._start_visit(place_id)
+        _, strip, photos, loader = self._visit
+        if loader:
+            # Normally long finished: loading started when the flight did.
+            loader.join(2.0)
+            photos = list(photos)
+            self._visit = (place_id, strip, photos, None)
+        return strip, photos
+
+    def _map_seconds(self, strip):
+        if not strip:
+            return self.hold_seconds
+        return max(self.hold_seconds, strip.seconds(self.width, self.TEXT_SPEED))
+
+    def _hold_for(self, target):
+        """Map and text first, then each photo, then a fade back to the map."""
+        strip, photos = self._visit_for(target[0])
+        extra = len(photos) * self.photo_seconds + self.PHOTO_FADE_SECONDS if photos else 0.0
+        return self._map_seconds(strip) + extra
+
+    def _hold_overlay(self, image):
+        director = self.director
+        strip, photos = self._visit_for(director.target[0])
+        if not strip:
+            return image
+        map_seconds = self._map_seconds(strip)
+        t = director.t
+        if t < map_seconds:
+            return strip.draw(image, t, self.TEXT_SPEED)
+        if not photos:
+            return image
+        t -= map_seconds
+        index = int(t // self.photo_seconds)
+        within = t - index * self.photo_seconds
+        before = photos[min(index, len(photos)) - 1] if index else image
+        after = photos[index] if index < len(photos) else image
+        mix = within / self.PHOTO_FADE_SECONDS
+        return after.copy() if mix >= 1.0 else Image.blend(before, after, max(0.0, mix))
+
+    def _marker_strength(self):
+        d = self.director
+        if d.state == FLY:
+            return min(1.0, d.t)
+        if d.state == ZOOM_OUT:
+            return max(0.0, 1.0 - d.t / d.zoom_out_seconds)
+        return 1.0 if d.state in (ZOOM_IN, HOLD) else 0.0
+
+    def frame(self) -> Image.Image:
+        global _globe_state
+        started = time.perf_counter()
+        now = self._clock()
+        elapsed = 0.0
+        if self._last_tick is not None:
+            # Move by elapsed time; a long stall resumes rather than jumps.
+            elapsed = max(0.0, min(0.5, now - self._last_tick))
+        self._last_tick = now
+        director = self.director
+        state = director.state
+        director.update(elapsed)
+        if self.persist:
+            _globe_state = director.snapshot()
+        if director.state == FLY and state != FLY:
+            self._start_visit(director.target[0])
+
+        budget = self.PREFETCH_SECONDS.get(director.state)
+        if budget:
+            if self._prefetch is None or (director.state == FLY and state != FLY):
+                self._prefetch = self._prefetch_tiles(director.target[1:3])
+            deadline = time.perf_counter() + budget
+            for _ in self._prefetch:
+                if time.perf_counter() > deadline:
+                    break
+
+        radius = director.radius
+        level = next_level(self.level, radius)
+        if level != self.level:
+            self.level = level
+            self._outgoing, self._mix = self._canvas, 0.0
+        elif self._mix < 1.0:
+            self._mix = min(1.0, self._mix + elapsed / self.CROSSFADE_SECONDS)
+
+        self.camera.look(director.lat, director.lon)
+        self.camera.radius = radius
+        matrix = self.camera.matrix()
+        sun = sun_vector(datetime.now(timezone.utc)) if self.terminator else None
+        key = (director.lat, director.lon, radius, self.level, self._mix,
+               int(time.time() // 60) if self.terminator else 0)
+        if key != self._cache[0]:
+            centre = unit_vector(director.lat, director.lon)
+            canvas = self.renderer.canvas(
+                matrix, radius, self.layers(self.level, centre, radius),
+                limb=self.limb_brightness, back=self.back_brightness, sun=sun,
+            )
+            self._canvas = (canvas, radius)
+            if self._mix < 1.0 and self._outgoing:
+                canvas = self.renderer.crossfade(*self._outgoing, canvas, radius, self._mix)
+            image = self.renderer.tint(canvas)
+            if self.dots:
+                image = self.dots.draw(image, matrix, radius, (self.accent, self.accent_dim))
+            self._cache = (key, image)  # a still view only redraws the marker
+        image = self._cache[1]
+        strength = self._marker_strength()
+        if strength > 0.0 and director.state != SPIN:
+            image = self.renderer.marker(
+                image, matrix, radius, director.target[1:3], self.accent,
+                (director.t / self.PULSE_SECONDS) % 1.0, strength)
+        else:
+            image = image.copy()
+        if director.state == HOLD:
+            image = self._hold_overlay(image)
+        self.last_frame_seconds = time.perf_counter() - started
+        return image
+
 
 BRIANS_BRAIN_PALETTES: Dict[str, Tuple[RGB, RGB]] = {
     'cyan_amber': ((0, 220, 255), (160, 42, 0)),

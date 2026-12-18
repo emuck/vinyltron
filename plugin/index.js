@@ -12,6 +12,7 @@ var os = require('os');
 var CONFIG_TOML = '/data/configuration/user_interface/vinyltron/config.toml';
 var BUNDLED_CONFIG_TOML = __dirname + '/vinyltron/config.toml';
 var DEFAULT_IDLE_FOLDER = '/data/INTERNAL/Vinyltron/idle-images';
+var DEFAULT_PLACES_FOLDER = '/data/INTERNAL/Vinyltron/places';
 var IMAGE_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.bmp', '.gif', '.webp'];
 var SYSTEMCTL = '/usr/bin/sudo /bin/systemctl';
 // Binds to all interfaces — designed for trusted home LAN use, no authentication
@@ -829,7 +830,129 @@ ControllerVinyltron.prototype._handlePhotoManagerRequest = function(req, res) {
         return;
     }
 
+    // Globe photo book
+    if (req.method === 'GET' && pathname === '/api/places') {
+        self._photoBook('list', {query: parsed.searchParams.get('q') || '',
+            offset: parseInt(parsed.searchParams.get('offset'), 10) || 0,
+            album: parsed.searchParams.get('album') || ''}, res);
+        return;
+    }
+
+    if (req.method === 'GET' && pathname === '/api/places/cities') {
+        self._photoBook('cities', {query: parsed.searchParams.get('q') || ''}, res);
+        return;
+    }
+
+    if (req.method === 'GET' && pathname.indexOf('/places/photo/') === 0) {
+        var photoPath = self._safePlacesPhotoPath(pathname.slice('/places/photo/'.length));
+        if (!photoPath) {
+            self._json(res, 404, {ok: false, error: 'Image not found'});
+            return;
+        }
+        self._sendFile(res, photoPath, self._imageContentType(photoPath));
+        return;
+    }
+
+    if (req.method === 'POST' && pathname.indexOf('/api/places/') === 0) {
+        // Other websites cannot send this content type without the browser asking first.
+        if (String(req.headers['content-type'] || '').indexOf('application/json') !== 0) {
+            self._json(res, 415, {ok: false, error: 'Expected JSON'});
+            return;
+        }
+        var action = pathname.slice('/api/places/'.length);
+        if (action === 'add' || action === 'update' || action === 'delete' || action === 'show') {
+            self._readJsonBody(req, res, function(body) {
+                if (action === 'add') self._addToPhotoBook(body, res);
+                else if (action === 'show') {
+                    // Reload so the globe changes album straight away.
+                    self._photoBook(action, {album: body.album}, res, function() {
+                        self._service('reload', 'globe album');
+                    });
+                } else self._photoBook(action, {id: body.id, changes: body.changes}, res);
+            });
+            return;
+        }
+    }
+
     self._json(res, 404, {ok: false, error: 'Not found'});
+};
+
+ControllerVinyltron.prototype._photoBook = function(command, request, res, done) {
+    var self = this;
+    var script = path.join(__dirname, 'vinyltron', 'photo_book.py');
+    if (!fs.existsSync(script)) script = path.join(__dirname, '..', 'photo_book.py');
+    var child = execFile('/usr/bin/python3', [script, '--config', CONFIG_TOML, command],
+        {timeout: 60000, maxBuffer: 4 * 1024 * 1024}, function(error, stdout, stderr) {
+            if (done) done();
+            var reply = null;
+            if (!error) {
+                try {
+                    reply = JSON.parse(stdout);
+                } catch (e) {
+                    reply = null;
+                }
+            }
+            if (!reply) {
+                self.logger.error('Vinyltron: photo book ' + command + ' failed: ' + error + ' ' + stderr);
+                self._json(res, 500, {ok: false, error: 'The photo book could not be updated'});
+                return;
+            }
+            self._json(res, reply.ok ? 200 : 400, reply);
+        });
+    child.stdin.end(JSON.stringify(request));
+};
+
+ControllerVinyltron.prototype._addToPhotoBook = function(body, res) {
+    var filename = this._sanitizeFilename(body.filename || 'photo') || 'photo';
+    var buffer = Buffer.from(String(body.data || ''), 'base64');
+    if (!buffer.length) {
+        this._json(res, 400, {ok: false, error: 'No image data received'});
+        return;
+    }
+
+    var tmpDir, tmpPath;
+    try {
+        tmpDir = fs.mkdtempSync('/tmp/vinyltron-upload-');
+        tmpPath = path.join(tmpDir, filename);
+        fs.writeFileSync(tmpPath, buffer);
+    } catch (e) {
+        this.logger.error('Vinyltron: photo book staging failed: ' + e);
+        this._json(res, 500, {ok: false, error: 'Could not save upload'});
+        return;
+    }
+
+    this._photoBook('add', {file: tmpPath, source_name: filename, chosen: body.chosen || null,
+        album: body.album || ''}, res,
+        function() { fs.remove(tmpDir, function() {}); });
+};
+
+ControllerVinyltron.prototype._placesFolder = function() {
+    try {
+        var content = fs.readFileSync(CONFIG_TOML, 'utf8');
+        var raw = this._tomlValue(content, 'globe', 'data_dir');
+        var match = raw && /^\s*["']([^"']+)["']/.exec(raw);
+        if (match) return match[1];
+    } catch (e) {
+        this.logger.warn('Vinyltron: could not read the photo book folder: ' + e);
+    }
+    return DEFAULT_PLACES_FOLDER;
+};
+
+ControllerVinyltron.prototype._safePlacesPhotoPath = function(encoded) {
+    var filename;
+    try {
+        filename = this._sanitizeFilename(decodeURIComponent(encoded));
+    } catch (e) {
+        return null;
+    }
+    if (!filename || filename.charAt(0) === '.' ||
+        IMAGE_EXTENSIONS.indexOf(path.extname(filename).toLowerCase()) === -1) return null;
+    var photoPath = path.join(this._placesFolder(), 'photos', filename);
+    try {
+        return fs.statSync(photoPath).isFile() ? photoPath : null;
+    } catch (e) {
+        return null;
+    }
 };
 
 ControllerVinyltron.prototype._readJsonBody = function(req, res, callback) {
@@ -1237,6 +1360,7 @@ ControllerVinyltron.prototype._validAlbumArtDuration = function(value) {
 
 ControllerVinyltron.prototype._validScreensaverEngine = function(value) {
     if (value === 'radar_garden') return value;
+    if (value === 'globe') return value;
     if (value === 'rain_on_glass') return value;
     if (value === 'gravity_ballet') return value;
     if (value === 'random') return value;
@@ -1361,6 +1485,7 @@ ControllerVinyltron.prototype._labelForScreensaverEngine = function(value) {
         'gravity_ballet': 'Gravity Ballet',
         'rain_on_glass': 'Rain on Glass',
         'radar_garden': 'Radar Garden',
+        'globe': 'Globe',
         'random': 'Random',
         'brians_brain': 'Brian\'s Brain',
         'langtons_ant': 'Langton\'s Ant',
