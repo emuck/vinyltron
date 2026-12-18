@@ -2,6 +2,7 @@ import logging
 import math
 import os
 import random
+import struct
 import threading
 import time
 from array import array
@@ -52,7 +53,7 @@ def _load_globe_data():
             paths = {'coast': path('coast_110'), 'borders': path('borders_110')}
             paths.update((name, path(name)) for name in _GLOBE_TILED)
             _globe_data = GlobeData.load(paths, countries=path('countries'))
-        except (OSError, ValueError) as error:
+        except (OSError, ValueError, struct.error) as error:
             log.warning("Globe geometry unavailable (%s); drawing the graticule only", error)
             return GlobeData({})
     return _globe_data
@@ -201,7 +202,10 @@ class Globe:
         )
         self.persist = not seed and not wanted if persist is None else bool(persist)
         if self.persist and _globe_state and self.director.zoom:
-            self.director.restore(_globe_state)
+            # Carry on a visit only if its place is still in what is being shown.
+            known = set(self.places) | {t[0] for t in targets}
+            if (_globe_state.get('target') or (None,))[0] in known | {None}:
+                self.director.restore(_globe_state)
         self.camera = Camera(tilt_degrees=tilt, lon_degrees=start, radius=home)
         self.renderer = Renderer(
             self.width, self.height,

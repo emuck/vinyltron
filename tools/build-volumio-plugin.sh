@@ -17,20 +17,36 @@ STAGE_DIR="$DIST_DIR/vinyltron-plugin"
 ZIP_PATH="$DIST_DIR/vinyltron.zip"
 
 echo "Building Vinyltron plugin package..."
-rm -rf "$STAGE_DIR" "$ZIP_PATH" "$DIST_DIR/tracked-files.list"
+rm -rf "$STAGE_DIR" "$ZIP_PATH" "$DIST_DIR"/*.list
 mkdir -p "$STAGE_DIR/vinyltron" "$DIST_DIR"
 
+# Only files git tracks are packaged, so an untracked places.json, photo folder, backup or
+# export in the working copy can never end up in the zip. Without git, everything is copied.
+IN_GIT=false
+git -C "$ROOT_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1 && IN_GIT=true
+
+# tracked_list DIR OUT: the tracked files below DIR (relative to it) that still exist.
+tracked_list() {
+  : > "$2"
+  while IFS= read -r -d '' tracked; do
+    [ -e "$1/$tracked" ] && printf '%s\0' "$tracked" >> "$2"
+  done < <(git -C "$1" ls-files -z)
+}
+
 echo "Copying plugin files..."
-rsync -av \
+PLUGIN_FILTER=()
+if [ "$IN_GIT" = true ]; then
+  tracked_list "$PLUGIN_DIR" "$DIST_DIR/plugin-files.list"
+  PLUGIN_FILTER=(--files-from="$DIST_DIR/plugin-files.list" --from0)
+fi
+rsync -av "${PLUGIN_FILTER[@]}" \
   --exclude='node_modules' \
   "$PLUGIN_DIR"/ "$STAGE_DIR"/
 
 echo "Copying daemon runtime..."
-# Only files git tracks are copied, so an untracked places.json, photo folder or export
-# in the working copy can never end up in the zip. Without git, everything is copied.
 FILE_LIST="$DIST_DIR/tracked-files.list"
 SOURCE_FILTER=()
-if git -C "$ROOT_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+if [ "$IN_GIT" = true ]; then
   : > "$FILE_LIST"
   while IFS= read -r -d '' tracked; do
     # The same exclusions as below: rsync does not apply directory excludes to a file list.
@@ -66,7 +82,12 @@ rsync -av "${SOURCE_FILTER[@]}" \
   "$ROOT_DIR"/ "$STAGE_DIR/vinyltron"/
 
 echo "Copying matrix build helpers..."
-rsync -av "$ROOT_DIR/tools/matrix-build/" "$STAGE_DIR/vinyltron/matrix-build/"
+MATRIX_FILTER=()
+if [ "$IN_GIT" = true ]; then
+  tracked_list "$ROOT_DIR/tools/matrix-build" "$DIST_DIR/matrix-files.list"
+  MATRIX_FILTER=(--files-from="$DIST_DIR/matrix-files.list" --from0)
+fi
+rsync -av "${MATRIX_FILTER[@]}" "$ROOT_DIR/tools/matrix-build/" "$STAGE_DIR/vinyltron/matrix-build/"
 
 cd "$STAGE_DIR"
 if [ "$WITH_NODE_MODULES" = true ]; then
