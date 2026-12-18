@@ -85,6 +85,11 @@ python3 tools/convert-idle-images.py "$HOME/Pictures/source" /tmp/vinyltron-idle
 rsync -avz /tmp/vinyltron-idle/ volumio@<your-volumio-ip>:/data/INTERNAL/Vinyltron/idle-images/
 ```
 
+## Globe Photo Has No Location
+
+See [Troubleshooting: no location found](screensavers.md#troubleshooting-no-location-found) for
+a quick test and the usual causes.
+
 ## Progress Or Format Overlay Does Not Appear
 
 Open Vinyltron Settings and check:

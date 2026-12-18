@@ -38,7 +38,7 @@ slot_seconds = 60       # minimum 5 seconds; owns timing in mixed mode
 order = "shuffle"       # shuffle | sequential (photos, screensavers, weather, album art)
 
 [screensaver]
-engine = "brians_brain"  # random | brians_brain | langtons_ant | chaos_game | gray_scott | lissajous | gravity_ballet | rain_on_glass | radar_garden
+engine = "brians_brain"  # random | brians_brain | langtons_ant | chaos_game | gray_scott | lissajous | gravity_ballet | rain_on_glass | radar_garden | globe
 palette = "cyan_amber"   # random | cyan_amber | green_magenta | blue_red | white_violet
 fps = 6                  # clamped to 2-24
 reset_seconds = 300      # 0 disables periodic random reset
@@ -55,6 +55,43 @@ freq_a = 3               # Lissajous X frequency
 freq_b = 2               # Lissajous Y frequency
 drift_speed = 2          # Lissajous phase drift speed (0 = static, 10 = fast)
 seed = ""                # optional deterministic seed; blank = random each daemon start
+
+[globe]
+palette = "amber"        # amber | shared (use [screensaver].palette) | cyan_amber | green_magenta | blue_red | white_violet
+fps = 15                 # replaces [screensaver].fps for this engine; clamped to 2-24
+spin_seconds = 60        # seconds per full rotation
+tilt_degrees = 23.4      # north pole tipped toward the viewer
+graticule_degrees = 30   # 0 disables
+borders = true
+show_back = false        # "glass globe": faint far-side lines
+terminator = false       # dim the night side using the current UTC time
+supersample = 4          # 1-4; lower is faster and rougher
+background = "black"     # black | navy
+coast_brightness = 1.0
+borders_brightness = 0.40
+graticule_brightness = 0.12
+limb_brightness = 0.25
+back_brightness = 0.08
+zoom = true              # fly to a city and zoom in; false only spins
+spin_hold_seconds = 30   # spinning time between city visits
+hold_seconds = 8         # time at city zoom
+zoom_in_seconds = 4
+zoom_out_seconds = 3
+city_radius = 3000       # globe radius in pixels at city zoom (about 135 km across)
+urban_brightness = 0.30
+states_brightness = 0.22
+rivers_brightness = 0.35
+lakes_brightness = 0.60
+# Your own photo book: places.json and photos/ in this folder. Without one, cities are toured.
+data_dir = "/data/INTERNAL/Vinyltron/places"
+pick_mode = "even"       # even | on_this_day | recent
+prefer_photos = true     # only visit places that have photos, if any do
+home_country = ""        # optional, e.g. "United States"
+home_share = 0.66        # even mode, with home_country: its share of visits
+show_place_dots = true
+show_photos = true
+photo_seconds = 4
+max_photos = 3
 
 [weather]
 source = "mock"                  # mock | open_meteo

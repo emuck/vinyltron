@@ -29,10 +29,12 @@ foundation for it.
 - Optional compact format overlay for bitrate, sample rate, lossless, and DSD labels
 - Idle modes: built-in image, selected folder image, random photo rotation, animated
   screensavers, or a weather display
-- Eight screensavers, including Gravity Ballet, Rain on Glass, and image-scanning Radar
+- Nine screensavers, including Globe, Gravity Ballet, Rain on Glass, and image-scanning Radar
   Garden, with independent Random engine and palette choices at each reset interval
 - Mixed Rotation with a shared slot duration and Sequential or Shuffle order across
   enabled photos, screensavers, weather, and active album art
+- [Globe screensaver](docs/screensavers.md#globe) that tours world cities, or your own
+  geotagged photos grouped in albums, with no internet connection needed
 - Phone-friendly photo manager for adding, selecting, deleting, and randomizing idle photos,
   with a configurable port if it conflicts with another service
 - Daily display schedule for photo-frame use when music is not playing
@@ -101,6 +103,10 @@ http://volumio.local:3018/photos
 The default port is `3018`. If that conflicts with another service on the Pi, change
 **Photo Manager Port** in the plugin's **Idle Image** settings and save. The photo manager
 restarts on the new port immediately.
+
+Its **Globe** tab builds the [Globe photo book](docs/screensavers.md#photo-book): photos are
+placed by the date and location in them, grouped into albums, and you choose which album the
+globe shows.
 
 The photo manager has no authentication. It is intended for a trusted home LAN, the same
 basic network trust model as the Volumio web UI.

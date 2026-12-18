@@ -26,6 +26,9 @@ hardware tests.
 - [x] Random folder idle image mode and rotation interval
 - [x] Photo manager upload, preview, select, random mode, delete, and JSON image list
 - [x] Bulk idle-photo conversion workflow
+- [x] Globe screensaver: city tour and photo book tour on a Pi 3B panel
+- [x] Globe photo book on a Pi 3B: HEIC date and location read, list, town search and thumbnails
+- [ ] Globe photo book from a phone: upload, album choice, edit and delete on the player
 - [x] Progress strip overlay
 - [x] Format overlay with Tom Thumb, Tiny5, and Spleen font choices
 - [x] Plugin settings save and round-trip behavior

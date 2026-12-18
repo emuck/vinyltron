@@ -51,6 +51,20 @@ class RotationTests(unittest.TestCase):
         self.app._mixed_last = category
         return category
 
+    def test_globe_uses_its_own_frame_rate_and_palette(self):
+        self.app._cfg['screensaver']['engine'] = 'globe'
+        self.app._cfg['screensaver']['fps'] = 6
+        self.assertEqual(self.app._screensaver_fps(), 6)
+        self.app._screensaver = self.app._new_screensaver()
+        self.assertEqual(self.app._screensaver_fps(), 15)
+        self.assertEqual(self.app._last_screensaver_palette, 'amber')
+        self.app._screensaver.last_frame_seconds = 0.02
+        self.app._schedule_screensaver_frame_locked('stop')
+        self.assertAlmostEqual(self.timer.call_args.args[0], 1 / 15 - 0.02)
+        self.app._cfg['screensaver']['palette'] = 'random'
+        self.app._new_screensaver()
+        self.assertNotEqual(self.app._last_screensaver_palette, 'amber')
+
     def test_shuffle_rounds_are_fair_and_do_not_repeat_at_boundary(self):
         rounds = [[self.next_category() for _ in range(3)] for _ in range(30)]
         for group in rounds:

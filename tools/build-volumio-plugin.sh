@@ -17,7 +17,7 @@ STAGE_DIR="$DIST_DIR/vinyltron-plugin"
 ZIP_PATH="$DIST_DIR/vinyltron.zip"
 
 echo "Building Vinyltron plugin package..."
-rm -rf "$STAGE_DIR" "$ZIP_PATH"
+rm -rf "$STAGE_DIR" "$ZIP_PATH" "$DIST_DIR/tracked-files.list"
 mkdir -p "$STAGE_DIR/vinyltron" "$DIST_DIR"
 
 echo "Copying plugin files..."
@@ -26,7 +26,24 @@ rsync -av \
   "$PLUGIN_DIR"/ "$STAGE_DIR"/
 
 echo "Copying daemon runtime..."
-rsync -av \
+# Only files git tracks are copied, so an untracked places.json, photo folder or export
+# in the working copy can never end up in the zip. Without git, everything is copied.
+FILE_LIST="$DIST_DIR/tracked-files.list"
+SOURCE_FILTER=()
+if git -C "$ROOT_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  : > "$FILE_LIST"
+  while IFS= read -r -d '' tracked; do
+    # The same exclusions as below: rsync does not apply directory excludes to a file list.
+    case "$tracked" in
+      .git/*|.claude/*|docs/*|rpi-rgb-led-matrix/*|plugin/*|tools/*|dist/*) continue ;;
+      .env|.env.*|.gitignore|.DS_Store|*/.DS_Store|*.pyc|*/__pycache__/*|*.md) continue ;;
+      deploy.sh|dev-install-plugin.sh|install.sh|test_matrix.py|vinyltron.service) continue ;;
+    esac
+    [ -e "$ROOT_DIR/$tracked" ] && printf '%s\0' "$tracked" >> "$FILE_LIST"
+  done < <(git -C "$ROOT_DIR" ls-files -z)
+  SOURCE_FILTER=(--files-from="$FILE_LIST" --from0)
+fi
+rsync -av "${SOURCE_FILTER[@]}" \
   --exclude='.git/' \
   --exclude='.claude/' \
   --exclude='.env' \

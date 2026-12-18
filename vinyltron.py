@@ -17,7 +17,7 @@ from pwm_status import write_pwm_status
 
 from display import Display
 from scroller import IDLE_SECONDS, MODES as SCROLL_MODES, SPEEDS, Scroller, compose, fit_to_font
-from screensavers import BriansBrain, ChaosGame, GravityBallet, GrayScott, LangtonsAnt, Lissajous, RadarGarden, RainOnGlass
+from screensavers import BriansBrain, ChaosGame, Globe, GravityBallet, GrayScott, LangtonsAnt, Lissajous, RadarGarden, RainOnGlass
 from volumio_client import VolumioClient
 from weather import MockWeatherRenderer
 
@@ -78,6 +78,15 @@ SCREENSAVER_FPS_DEFAULT = 6
 SCREENSAVER_FPS_MIN = 2
 SCREENSAVER_FPS_MAX = 24
 SCREENSAVER_RESET_SECONDS_DEFAULT = 300
+GLOBE_OPTIONS = (
+    'fps', 'spin_seconds', 'tilt_degrees', 'graticule_degrees', 'borders', 'show_back',
+    'terminator', 'supersample', 'background', 'coast_brightness', 'borders_brightness',
+    'graticule_brightness', 'limb_brightness', 'back_brightness',
+    'zoom', 'spin_hold_seconds', 'hold_seconds', 'zoom_in_seconds', 'zoom_out_seconds',
+    'city_radius', 'urban_brightness', 'states_brightness', 'rivers_brightness',
+    'lakes_brightness', 'data_dir', 'pick_mode', 'show_place_dots', 'show_photos',
+    'photo_seconds', 'max_photos', 'prefer_photos', 'home_country', 'home_share',
+)
 WEATHER_FPS_DEFAULT = 1
 WEATHER_FPS_MIN = 1
 WEATHER_FPS_MAX = 10
@@ -912,14 +921,17 @@ class Vinyltron:
     def _screensaver_engine(self) -> str:
         cfg = self._cfg.get('screensaver', {})
         engine = str(cfg.get('engine', 'brians_brain')).strip().lower()
-        if engine in ('random', 'brians_brain', 'langtons_ant', 'chaos_game', 'gray_scott', 'lissajous', 'gravity_ballet', 'rain_on_glass', 'radar_garden'):
+        if engine in ('random', 'brians_brain', 'langtons_ant', 'chaos_game', 'gray_scott', 'lissajous', 'gravity_ballet', 'rain_on_glass', 'radar_garden', 'globe'):
             return engine
         log.warning("Unknown screensaver engine %r; using brians_brain", engine)
         return 'brians_brain'
 
     def _screensaver_fps(self) -> int:
         try:
-            fps = int(self._cfg.get('screensaver', {}).get('fps', SCREENSAVER_FPS_DEFAULT))
+            fps = getattr(self._screensaver, 'preferred_fps', None)
+            if fps is None:
+                fps = self._cfg.get('screensaver', {}).get('fps', SCREENSAVER_FPS_DEFAULT)
+            fps = int(fps)
         except (TypeError, ValueError):
             fps = SCREENSAVER_FPS_DEFAULT
         return max(SCREENSAVER_FPS_MIN, min(SCREENSAVER_FPS_MAX, fps))
@@ -1041,9 +1053,14 @@ class Vinyltron:
         engine = self._screensaver_engine()
         if engine == 'random':
             engine = random.choice([
-                name for name in ('brians_brain', 'langtons_ant', 'chaos_game', 'gray_scott', 'lissajous', 'gravity_ballet', 'rain_on_glass', 'radar_garden')
+                name for name in ('brians_brain', 'langtons_ant', 'chaos_game', 'gray_scott', 'lissajous', 'gravity_ballet', 'rain_on_glass', 'radar_garden', 'globe')
                 if name != self._last_screensaver_engine
             ])
+        globe_cfg = self._cfg.get('globe', {})
+        globe_palette = str(globe_cfg.get('palette', 'amber')).strip().lower()
+        # Globe has its own palette unless it is told to share, or Random is on.
+        if engine == 'globe' and palette != 'random' and globe_palette != 'shared':
+            palette = globe_palette
         if palette == 'random':
             palette = random.choice([
                 name for name in ('cyan_amber', 'green_magenta', 'blue_red', 'white_violet')
@@ -1053,6 +1070,9 @@ class Vinyltron:
         self._last_screensaver_palette = palette
         log.info("Selected screensaver engine=%s palette=%s", engine, palette)
 
+        if engine == 'globe':
+            options = {key: globe_cfg[key] for key in GLOBE_OPTIONS if key in globe_cfg}
+            return Globe(width=width, height=height, palette=palette, seed=seed, **options)
         if engine == 'gravity_ballet':
             return GravityBallet(width=width, height=height, palette=palette, seed=seed)
         if engine == 'rain_on_glass':
@@ -1269,6 +1289,9 @@ class Vinyltron:
         self._screensaver_timer_id += 1
         timer_id = self._screensaver_timer_id
         seconds = 1.0 / self._screensaver_fps()
+        if getattr(self._screensaver, 'preferred_fps', None) is not None:
+            # Render time comes out of the delay so the engine reaches its rate.
+            seconds = max(0.01, seconds - self._screensaver.last_frame_seconds)
         self._screensaver_timer = threading.Timer(
             seconds,
             self._show_screensaver_frame_from_timer,
