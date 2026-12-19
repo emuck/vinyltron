@@ -103,7 +103,7 @@ Wants=volumio.service
 Type=simple
 Group=daemon
 RuntimeDirectory=vinyltron
-RuntimeDirectoryMode=0770
+RuntimeDirectoryMode=0775
 Environment=PYTHONDONTWRITEBYTECODE=1
 WorkingDirectory=$VINYLTRON_DIR
 ExecStartPre=/usr/bin/python3 $VINYLTRON_DIR/pwm_setup.py apply
