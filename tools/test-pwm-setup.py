@@ -120,6 +120,17 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(data['start_ticks'], '1234')
         self.assertEqual((self.root / 'status.json').stat().st_mode & 0o777, 0o644)
 
+    def test_status_directory_is_readable_by_volumio(self):
+        # Volumio's settings page runs as 'volumio', not in the service's group.
+        # The folder must let other users in, or the page can never show the
+        # PWM status; writing must stay limited to owner and group.
+        unit = (pathlib.Path(__file__).resolve().parents[1] / 'plugin' / 'install.sh').read_text()
+        mode = [l for l in unit.splitlines() if l.startswith('RuntimeDirectoryMode=')]
+        self.assertEqual(len(mode), 1)
+        bits = int(mode[0].split('=')[1], 8)
+        self.assertTrue(bits & 0o005 == 0o005, 'others need read + traverse')
+        self.assertEqual(bits & 0o002, 0, 'others must not write')
+
 
 if __name__ == '__main__':
     unittest.main()
