@@ -143,7 +143,7 @@ Pi GND pin ──► Panel GND (common ground required)
 1. LANCZOS resize to 64×64
 2. Gamma correction via 768-entry LUT (configurable, default γ=2.2)
 3. Cache the last processed full-frame image so overlays can redraw without refetching art
-4. Composite optional progress, format-text and scrolling-info overlays on a copy of the cached image (the scrolling strip is drawn last, over the bottom of the picture)
+4. Composite optional progress, format-text and scrolling-info overlays on a copy of the cached image (in the order progress, scrolling strip, format text)
 5. Push to matrix via rgbmatrix Python bindings (`SetImage(unsafe=False)` for 3.7 compat)
 
 Two startup checks force `disable_hardware_pulsing = True` regardless of
@@ -157,8 +157,9 @@ library:
 **`vinyltron.py`** — Orchestrator daemon
 - Wires volumio_client → display
 - Fetches album art via HTTP and discards results that are already stale when they arrive after a quick track change
-- Uses the configured fallback image as the active-track base image if Volumio returns
-  invalid or unavailable album art, then reapplies progress and format overlays
+- Uses the configured fallback image as the active-track base image if the album art cannot be
+  fetched or read, then reapplies progress and format overlays. When Volumio names no artwork at
+  all, the previous picture stays, except for radio and in Mixed Rotation, which show the idle display
 - Handles state: playing / paused → show art; stopped → fallback
 - Debounces stopped/non-play states for 1.5 seconds so Volumio's transient between-track
   stop events do not flash the idle image or clear album identity
@@ -219,13 +220,13 @@ off_time = "23:00"
 [fallback]
 image = "assets/idle.png"
 image_folder = "/data/INTERNAL/Vinyltron/idle-images"
-mode = "single"          # single | selected | random_folder | screensaver | weather | mixed | random
+mode = "single"          # single | selected | random_folder | screensaver | weather | mixed
 selected_image = ""      # basename inside image_folder
 rotate_seconds = 300
 
 [screensaver]
-engine = "brians_brain"  # one of the nine engines or globe; see screensavers.md
-palette = "cyan_amber"   # cyan_amber | green_magenta | blue_red | white_violet
+engine = "brians_brain"  # one of the nine engines, or random; see screensavers.md
+palette = "cyan_amber"   # random | cyan_amber | green_magenta | blue_red | white_violet
 fps = 6                  # clamped to 2-24
 reset_seconds = 300      # 0 disables periodic random reset
 density = 0.22           # advanced Brian's Brain initial ready-cell density
@@ -248,7 +249,8 @@ format_badge = false       # compact format text overlay
 format_font = "tom_thumb"  # tom_thumb | tiny5 | spleen
 format_font_path = ""      # optional custom BDF path
 badge_duration = 10
-scroll_info = "off"        # off | webradio | radio (web, FM, HD) | all
+album_art_duration = 0     # seconds; 0 keeps artwork up while playback continues
+scroll_info = "off"        # off | webradio | radio (web, FM, HD, DAB) | all
 scroll_after_art = false   # continue after the artwork gives way to the idle display
 scroll_color = [255, 255, 255]
 scroll_offset = 2          # pixels above the bottom edge or progress bar
@@ -349,7 +351,7 @@ Pillow if available, otherwise ImageMagick `magick`, otherwise macOS `sips`.
 The plugin also serves a phone-friendly photo manager. The default URL is
 `http://volumio.local:3018/photos`, and the port is stored in Volumio plugin config as
 `photo_manager_port` rather than in daemon `config.toml`. Users can change it from the
-Idle Image settings page if port `3018` conflicts with another local service. The manager
+Idle / Photo Fallback settings if port `3018` conflicts with another local service. The manager
 can upload, list, select, delete, and enable random idle photos. Uploads are written to a
 temporary file, converted by the bundled Python/Pillow helper `photo_upload_convert.py`,
 and stored as optimized 64x64 PNG files under `image_folder`; uploaded originals are

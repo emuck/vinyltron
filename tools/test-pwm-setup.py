@@ -114,6 +114,18 @@ class SetupTests(unittest.TestCase):
         self.run_setup(remove=True)
         self.assertNotIn('snd_bcm2835', (self.root / 'boot/cmdline.txt').read_text())
 
+    def test_a_state_file_without_an_object_does_not_stop_the_service(self):
+        state = self.root / 'data/configuration/user_interface/vinyltron/pwm-setup.json'
+        for text in ('null', '[]', '3', 'not json'):
+            with self.subTest(text=text):
+                self.run_setup()
+                state.write_text(text)
+                self.run_setup()
+                self.assertIn('boot_id', json.loads(state.read_text()))
+                state.write_text(text)
+                self.run_setup(remove=True)
+                self.assertFalse(state.exists())
+
     def test_a_link_in_the_way_is_replaced_not_written_through(self):
         # The state file sits in a folder the volumio user owns; setup runs as root.
         victim = self.root / 'victim.txt'

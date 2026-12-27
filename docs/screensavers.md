@@ -127,14 +127,15 @@ Places that name no album are in **My Photos**.
 
 #### From your phone
 
-Open the [Photo Manager](install.md) (the URL is in the plugin's Idle Image settings) and either:
+Open the [Photo Manager](install.md) (the URL is in the plugin's **Idle / Photo Fallback** settings) and either:
 
 - on the **Globe** tab, tap **Add Photos to Globe**; or
 - on the **Idle Photos** tab, add photos as usual: **Add to Globe photo book** is ticked, so
   they are used in both places. Untick it first to keep them out of the book.
 
 The player reads each photo's date and location (JPEG or HEIC) and names the nearest town from
-an offline list. A photo taken within 150 m of a place in the same album joins it. If a photo has no
+an offline list (the town is left out when it is over 50 km away, and the region and country over
+500 km). A photo taken within 150 m of a place in the same album joins it. If a photo has no
 location, you search for the town. The **Globe** tab lists the places, where you can rename,
 redate, move or delete them. The Photo Manager has no password: anyone on your network can
 see and change these places.

@@ -25,7 +25,7 @@ If the default port is already used by another service on the Pi:
 Fix:
 
 1. Open `Plugins -> User Interface -> Vinyltron`.
-2. Open the **Idle Image** section.
+2. Open the **Idle / Photo Fallback** section.
 3. Set **Photo Manager Port** to an unused port from `1024` to `65535`.
 4. Save.
 5. Open the updated **Photo Manager** URL shown above the port field.
@@ -75,8 +75,9 @@ a time with up to three more waiting. A photo over a limit is refused with a mes
 too many are waiting the page says the player is busy; wait a moment and add it again. A phone
 photo taken at the full 48 megapixels works as a JPEG; as HEIC or PNG it is over the limit, so
 use the phone's JPEG or 12-megapixel setting. (Sizes are in MiB. A progressive or very
-narrow JPEG does not get the fourfold pixel allowance.) To change the limits, add this to `config.toml`
-(the values shown are the defaults) and save; no restart is needed:
+narrow JPEG does not get the fourfold pixel allowance.) To change the limits, edit the
+`[photo_manager]` section of `config.toml` (add it only if it is missing, after an update from an
+older version; the values shown are the defaults) and save; no restart is needed:
 
 ```toml
 [photo_manager]

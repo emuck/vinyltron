@@ -60,8 +60,8 @@ playback and the configured default image otherwise. The simulator does not conn
 Volumio. Random engine/palette rotation is handled by the daemon; choose individual
 engines and palettes explicitly in the simulator.
 
-- **Speed**: `Slow` / `Medium` / `Fast` (4 / 6 / 10 fps), plus 15 fps for the Globe, matching the plugin's Screensaver
-  "Speed" setting; controls browser playback target
+- **Speed**: `Slow` / `Medium` / `Fast` (4 / 6 / 10 fps) as in the plugin's Screensaver "Speed" setting, plus
+  15 fps, the Globe's own default from `config.toml`; controls browser playback target
 - **Density**: initial ready-cell density for Brian's Brain
 - **Ant Count**: number of active ants for Langton's Ant
 - **Steps Per Frame**: Langton's Ant simulation steps before each rendered frame

@@ -115,6 +115,25 @@ controller.photoServer.on('listening', async () => {
         half.destroy();
         await settle();
         assert.equal(controller._uploading, false);
+        // Uploads abandoned while they wait give their places up at once.
+        const before = conversions.length;
+        const busy = upload();
+        await settle();
+        for (let n = 0; n < 3; n++) {
+            const waiting = http.request({host: '127.0.0.1', port, method: 'POST', path: '/api/upload',
+                headers: Object.assign({'Content-Length': '1000'}, own)});
+            waiting.on('error', () => {});
+            waiting.write('{"filename":');
+            await settle();
+            waiting.destroy();
+        }
+        await settle();
+        const next = upload();
+        await settle();
+        conversions[before](new Error('converter failed'), '', 'broken');
+        await settle();
+        conversions[before + 1](new Error('converter failed'), '', 'broken');
+        assert.deepEqual(await Promise.all([busy, next]), [500, 500]);
         // So does one that just stops sending.
         controller._uploadStallMs = 100;
         const silent = http.request({host: '127.0.0.1', port, method: 'POST', path: '/api/upload',

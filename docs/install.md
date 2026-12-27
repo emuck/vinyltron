@@ -114,7 +114,7 @@ After install and reboot:
    - `Bonnet` if the GPIO4-to-GPIO18 quality jumper is not installed
    - `Direct GPIO` if wiring the panel directly to the Pi
 3. Confirm **Rotation** matches the mounted panel orientation.
-4. Open the **Photo Manager** URL shown in the Idle Image settings from a
+4. Open the **Photo Manager** URL shown in the **Idle / Photo Fallback** settings from a
    device on the same network.
 
 The photo manager defaults to:

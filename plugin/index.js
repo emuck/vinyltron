@@ -1079,6 +1079,10 @@ ControllerVinyltron.prototype._uploadTurn = function(req, res, job) {
         req.resume();  // throw the photo away as it arrives
     } else {
         queue.push(turn);
+        res.on('close', function() {  // gave up while waiting: leave the place to another
+            var place = queue.indexOf(turn);
+            if (place !== -1) queue.splice(place, 1);
+        });
     }
 };
 

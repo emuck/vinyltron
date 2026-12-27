@@ -46,8 +46,8 @@ the format font. It is off by default. Open the plugin settings and find **Scrol
 | Scroll Speed | Slow (12 pixels a second), medium (20) or fast (32). |
 
 The line reads `Title / Artist / Album`, leaving out blanks and repeats (and the radio plugin's
-"FM Radio" / "HD Radio" filler). A new song starts scrolling at once. Radio text that changes
-under the same station waits for the pass under way, then restarts after a short rest.
+"FM Radio" / "HD Radio" filler). A new file, stream or station starts scrolling at once. Text that
+changes within the same stream or station, such as the next song on the radio, waits for the pass under way, then restarts after a short rest.
 Accents are removed, because the small fonts have none, and any character the chosen font cannot
 draw is dropped. Capitals-only fonts show capitals.
 

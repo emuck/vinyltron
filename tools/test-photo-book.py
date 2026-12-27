@@ -109,6 +109,19 @@ class AddTests(Book):
         (entry,) = self.entries()
         self.assertEqual(entry['photos'], [stored.name])  # named once, not twice
 
+    def test_the_globe_notices_a_photo_that_was_put_back(self):
+        import screensavers
+        self.add('a.jpg')
+        (entry,) = self.entries()
+        stored = pathlib.Path(self.data, 'photos', entry['photos'][0])
+        kept = stored.read_bytes()
+        stored.unlink()
+        os.utime(stored.parent, (1, 1))
+        shown = lambda: screensavers._load_photo_book(str(self.data))[0][0].photos
+        self.assertEqual(len(shown()), 0)
+        stored.write_bytes(kept)
+        self.assertEqual(len(shown()), 1)
+
     def test_files_reach_the_disk_before_the_book_points_at_them(self):
         with mock.patch.object(photo_book.os, 'fsync', wraps=os.fsync) as synced:
             self.add('a.jpg')
@@ -308,7 +321,8 @@ class SizeLimitTests(unittest.TestCase):
     def test_a_heic_is_measured_from_its_headers_before_it_is_decoded(self):
         box = lambda w, h: struct.pack('>I4sIII', 20, b'ispe', 0, w, h)
         heic = pathlib.Path(self.folder, 'big.heic')
-        heic.write_bytes(b'\0\0\0\x18ftypheic' + box(512, 512) + box(8064, 6048))
+        chance = b'\x91ispe' + b'\xff' * 16  # the same four letters inside the picture data
+        heic.write_bytes(b'\0\0\0\x18ftypheic' + box(512, 512) + box(8064, 6048) + chance)
         self.assertEqual(photo_upload_convert.heif_pixels(heic), 8064 * 6048)
         with mock.patch.object(photo_upload_convert.subprocess, 'run') as run:
             with self.assertRaises(photo_upload_convert.ImageTooLarge):

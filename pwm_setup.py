@@ -140,7 +140,7 @@ def setup(root, remove=False):
         if state.exists():
             try:
                 previous = json.loads(state.read_text())
-                if previous.get('cmdline_added'):
+                if isinstance(previous, dict) and previous.get('cmdline_added'):
                     _remove_module_blacklist(root / 'boot/cmdline.txt')
             except (OSError, ValueError):
                 pass
@@ -183,6 +183,8 @@ def setup(root, remove=False):
             previous = json.loads(state.read_text())
         except (OSError, ValueError):
             pass
+        if not isinstance(previous, dict):
+            previous = {}
     if not changed:
         changed = previous.get('changed', False) and previous.get('boot_id') == boot_id
     # Once this plugin has added the kernel blacklist it stays the owner, whatever a later

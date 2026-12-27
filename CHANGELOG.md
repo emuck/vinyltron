@@ -5,6 +5,21 @@ All notable Vinyltron changes are tracked here. Versions should match `VERSION`,
 
 ## [Unreleased]
 
+## [0.5.0-rc5] - 2026-12-26
+
+Release candidate for 0.5.0.
+
+- A HEIC photo is no longer refused now and then as impossibly large: the size check could
+  mistake picture data for a size.
+- Artwork that arrives while the display is shutting down or switching off no longer lights the
+  panel again.
+- The Globe shows a photo again as soon as a missing one is put back.
+- An upload that is given up while waiting frees its place, so the next one is not told the
+  player is busy.
+- The PWM setup copes with a damaged state file.
+- Corrected the documentation: which radio plugin HD Radio needs, enabling live weather, the
+  upload limits, audio output and PWM, and setting names.
+
 ## [0.5.0-rc4] - 2026-12-19
 
 Release candidate for 0.5.0.
@@ -26,9 +41,9 @@ Release candidate for 0.5.0.
 - Added `THIRD-PARTY-NOTICES.md`, shipped in the plugin package: the GPL-2.0 `rgbmatrix` bindings
   (with where their source is and how they were built), fonts, map data and other components.
 
-- Added display support for the radio plugin's FM and HD states.
+- Added display support for the radio plugin's FM, HD and DAB states.
 - Added scrolling track information: title, artist and album pass across the display on a black
-  strip, using the format font. Choose web radio, all radio (web, FM, HD) or all playback, with
+  strip, using the format font. Choose web radio, all radio (web, FM, HD, DAB) or all playback, with
   settings for color, distance from the bottom, pause, speed, and whether it continues after the
   artwork gives way to the idle display. Off by default.
 - Documented the flicker that can follow a Volumio update, and how to clear it without SSH.

@@ -340,6 +340,8 @@ class Vinyltron:
         if img:
             self._radar_art, self._radar_art_url = img, albumart
             with self._overlay_lock:
+                if not self._may_draw() or seq != self._state_seq:
+                    return  # stopped, switched off or overtaken while waiting for the lock
                 if album_changed:
                     self._ensure_display().show_image(img)
                     self._fallback_visible = False
@@ -362,6 +364,8 @@ class Vinyltron:
                 self._current_track_key = track_key
                 self._pending_track_key = None
             with self._overlay_lock:
+                if not self._may_draw():
+                    return
                 self._cancel_overlay_locked()
                 self._cancel_progress_locked(clear_visible=album_changed)
                 if self._badge_visible:
@@ -379,6 +383,10 @@ class Vinyltron:
                 if album_changed:
                     self._show_format_badge(state)
 
+    def _may_draw(self) -> bool:
+        """False once the panel was cleared for good or for the night. Ask with _overlay_lock held."""
+        return self._running and self._display_on
+
     def _show_format_badge(self, state: Dict):
         if not self._cfg.get('overlays', {}).get('format_badge', False):
             return
@@ -390,6 +398,8 @@ class Vinyltron:
         log.info("Format overlay: label=%r category=%s", label, category)
 
         with self._overlay_lock:
+            if not self._may_draw():
+                return
             self._cancel_overlay_locked()
             self._ensure_display().show_text(label, color_rgb)
             self._badge_visible = True
@@ -1484,6 +1494,8 @@ class Vinyltron:
             return
 
         with self._overlay_lock:
+            if not self._may_draw():
+                return
             was_playing = self._progress_playing
             old_duration_ms = self._progress_duration_ms
             seek_delta_ms = abs(self._progress_seek_ms - seek_ms)

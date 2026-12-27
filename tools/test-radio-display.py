@@ -181,6 +181,33 @@ class RadioDisplayTests(unittest.TestCase):
         self.app._display.show_image.assert_called_once()
         self.assertIn('101.1', self.app._current_track_key)
 
+    def test_artwork_in_flight_never_lights_a_panel_that_was_cleared(self):
+        for name in ('_running', '_display_on'):
+            for image in (self.fetch_result, None):
+                with self.subTest(off=name, image=bool(image)):
+                    self.app._clear_current_track_state()
+                    self.app._running = self.app._display_on = True
+                    pending = []
+                    with patch.object(daemon.threading, 'Thread') as worker:
+                        worker.side_effect = lambda **kw: types.SimpleNamespace(start=lambda: pending.append(kw))
+                        self.app._on_state(fm_state())
+                    self.app._display.reset_mock()
+                    self.fetch_result = image
+                    lock = MagicMock()  # the panel goes off while the worker waits for the lock
+                    lock.__enter__.side_effect = lambda *_: setattr(self.app, name, False)
+                    with patch.object(self.app, '_overlay_lock', lock):
+                        pending[0]['target'](*pending[0]['args'])
+                    self.assertEqual(self.app._display.method_calls, [])
+
+    def test_a_badge_worked_out_during_shutdown_is_not_drawn(self):
+        def slow_label(*_):
+            self.app._running = False
+            return 'FM'
+        with patch.object(self.app, '_format_label', slow_label):
+            self.app._on_state(fm_state())
+        self.app._display.show_image.assert_called_once()
+        self.app._display.show_text.assert_not_called()
+
     def test_svg_artwork_falls_back_instead_of_showing_garbage(self):
         del self.app._fetch_albumart    # use the real fetcher with a fake network
         response = MagicMock(content=SVG)

@@ -7,7 +7,8 @@ The mode routing, plugin settings, renderer, simulator support, and hardware dis
 are in place.
 
 Album art still wins. When Volumio artwork is enabled and available, weather stops just
-like the other idle modes. In Mixed Rotation, weather takes its turn with the other modes.
+like the other idle modes. With an **Album Art Duration** above 0, weather returns after that many
+seconds while the music plays on; the default, 0, keeps the artwork up. In Mixed Rotation, weather takes its turn with the other modes.
 
 Live weather asks [Open-Meteo](https://open-meteo.com/) over the internet and sends it the
 latitude and longitude you configure. Mock data needs no connection.
@@ -17,6 +18,10 @@ latitude and longitude you configure. Mock data needs no connection.
 Open Vinyltron Settings and set:
 
 - **Idle Mode**: `Current Weather`
+- In the **Weather** section: your **latitude** and **longitude**, then save it
+
+Until the Weather section is saved, the display shows made-up sample weather. Saving it switches to
+live data for the coordinates entered, so do not leave them at 0, 0.
 
 The weather-specific controls live in the **Weather** settings section.
 

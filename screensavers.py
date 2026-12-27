@@ -60,18 +60,23 @@ def _load_globe_data():
 
 
 GLOBE_DATA_DIR = '/data/INTERNAL/Vinyltron/places'
-_book_cache = {}     # data_dir -> (mtime, (places, DotField) or None)
+_book_cache = {}     # data_dir -> (mtimes, (places, DotField) or None)
 _cities = None
 
 
 def _load_photo_book(data_dir):
-    """(places, dots) from data_dir, or None. Reloads when places.json changes."""
+    """(places, dots) from data_dir, or None. Reloads when places.json or the photos change."""
     if not data_dir:
         return None
     try:
-        mtime = os.path.getmtime(os.path.join(data_dir, 'places.json'))
+        mtime = [os.path.getmtime(os.path.join(data_dir, 'places.json')), None]
     except OSError:
         return None  # no photo book: the usual case
+    try:
+        # a missing photo that was put back changes only its folder
+        mtime[1] = os.path.getmtime(os.path.join(data_dir, 'photos'))
+    except OSError:
+        pass
     cached = _book_cache.get(data_dir)
     if not cached or cached[0] != mtime:
         try:
