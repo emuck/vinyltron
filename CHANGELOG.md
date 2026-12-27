@@ -5,6 +5,8 @@ All notable Vinyltron changes are tracked here. Versions should match `VERSION`,
 
 ## [Unreleased]
 
+- The steps for installing from a zip work on a fresh Volumio, which has no `unzip`.
+
 ## [0.5.0-rc5] - 2026-12-26
 
 Release candidate for 0.5.0.

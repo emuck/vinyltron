@@ -51,7 +51,7 @@ If the store is unavailable or you need a specific build:
    scp vinyltron.zip volumio@volumio.local:/tmp/
    ssh volumio@volumio.local
    rm -rf /tmp/vinyltron-install && mkdir /tmp/vinyltron-install
-   unzip -q /tmp/vinyltron.zip -d /tmp/vinyltron-install
+   python3 -m zipfile -e /tmp/vinyltron.zip /tmp/vinyltron-install   # Volumio has no unzip
    cd /tmp/vinyltron-install && volumio plugin install
    ```
 
