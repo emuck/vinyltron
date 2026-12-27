@@ -29,4 +29,8 @@ for needed in photo_book.py places.py globe.py index.js photo-manager.html asset
               prebuilt/rgbmatrix/core.cpython-311; do
   echo "$LISTING" | grep -q "$needed" || { echo "FAIL: $needed is missing from the zip"; exit 1; }
 done
+# The daemon and the plugin must name the same version.
+DAEMON="$(unzip -p "$COPY/dist/vinyltron.zip" vinyltron/VERSION | tr -d '[:space:]')"
+PLUGIN="$(unzip -p "$COPY/dist/vinyltron.zip" package.json | sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' | head -1)"
+[ -n "$DAEMON" ] && [ "$DAEMON" = "$PLUGIN" ] || { echo "FAIL: VERSION is '$DAEMON', package.json says '$PLUGIN'"; exit 1; }
 echo "package ok: $(echo "$LISTING" | wc -l | tr -d ' ') files, no untracked files"
