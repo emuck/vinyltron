@@ -114,13 +114,13 @@ def audio_conflict(root):
         headers = re.findall(r'^\s*(\d+)\s+\[([^]]+)\]\s*:\s*(.*)$', cards, re.M)
         selected = [header for header in headers if output in (header[0], header[1].strip())]
         if not selected:
-            return 'Audio output could not be identified. Select USB/I2S audio, then reinstall Vinyltron to enable hardware PWM.'
+            return 'Audio output could not be identified. Select USB or I2S audio, then restart the player.'
         description = selected[0][2].lower()
         if any(name in description for name in ('bcm2835', 'bcm2711', 'vc4-hdmi')):
-            return 'Onboard/HDMI audio is selected. Hardware PWM conflicts with this output. Select USB/I2S audio, then reinstall Vinyltron.'
+            return 'Onboard/HDMI audio is selected. Hardware PWM conflicts with this output. Select USB or I2S audio, then restart the player.'
         return None
     except (OSError, ValueError, KeyError, TypeError):
-        return 'Audio output could not be verified. Select USB/I2S audio, then reinstall Vinyltron to enable hardware PWM.'
+        return 'Audio output could not be verified. Select USB or I2S audio, then restart the player.'
 
 
 def setup(root, remove=False):

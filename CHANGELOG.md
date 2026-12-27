@@ -6,6 +6,8 @@ All notable Vinyltron changes are tracked here. Versions should match `VERSION`,
 ## [Unreleased]
 
 - The steps for installing from a zip work on a fresh Volumio, which has no `unzip`.
+- When onboard or HDMI audio is selected, the PWM message says to restart the player after choosing
+  another output. Reinstalling was never needed.
 
 ## [0.5.0-rc5] - 2026-12-26
 

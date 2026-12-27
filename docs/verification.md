@@ -7,6 +7,7 @@ complete. Items added in 0.5.0 are listed with their own status below.
 ## Platforms
 
 - Raspberry Pi 3B with 64x64 HUB75E panel and Adafruit RGB Matrix Bonnet
+- Raspberry Pi Zero 2 W: everything except the panel itself (see below)
 - Raspberry Pi 5 software-pulse behavior
 - Volumio 4 / Bookworm plugin install path
 - Legacy Volumio 3 / Buster (historical development baseline; not a supported target)
@@ -37,12 +38,33 @@ The service, update and uninstall items were checked with 0.4-series builds.
 - [ ] Scrolling info on the panel with web radio and with ordinary playback
 - [ ] FM and HD radio display on a Pi with the radio plugin and an SDR dongle
 - [ ] PWM Status field in Volumio's settings page reads "Hardware PWM active" (the status file is now readable by Volumio; the page itself has not been re-checked)
-- [ ] Installing the 0.5.0 release zip on a fresh Volumio (an upgrade from the previous build has been tested)
+- [x] Installing 0.5.0-rc5 from its zip on a fresh Volumio (Pi Zero 2 W), and as an upgrade (Pi 3B)
 - [x] Progress strip overlay
 - [x] Format overlay with Tom Thumb, Tiny5, and Spleen font choices
 - [x] Plugin settings save and round-trip behavior
 - [x] Boot-file configuration for `snd_bcm2835` / GPIO18 PWM conflict
 - [x] Pi 5 daemon behavior with hardware-pulse mode forced off
+
+## Raspberry Pi Zero 2 W
+
+Tested with 0.5.0-rc5 on Volumio 4.245 (512 MB), with a USB sound adapter that plays 48 kHz only.
+
+- [x] Fresh install from the zip, in under 3 minutes
+- [x] With HDMI audio selected: sound and boot files left alone, conflict shown under PWM Status
+- [x] After choosing USB audio: one restart of the service applies the PWM setup, one reboot
+      gives hardware PWM, and the USB output stays selected
+- [x] Settings page and Photo Manager
+- [x] Photos: 48-megapixel JPEG in 10 s, 12-megapixel HEIC in 42 s, 24-megapixel HEIC in 75 s; six
+      48-megapixel JPEGs at once (four converted, two turned away); at least 140 MB stayed free
+- [x] Globe frame time within the 66.7 ms of 15 FPS: spinning 27.6 ms mean, city zoom 59.4 ms
+      at most, 1,000 places 35.9 ms mean
+- [x] 44.1 kHz sound converted for a 48 kHz adapter
+- [ ] Picture on the panel: colors, all rows, rotation, no visible flicker
+- [ ] Album art, progress strip and format badge while music plays, with clean sound
+- [ ] Spotify through Volumio's Spotify plugin: art, badge and progress
+- [ ] Every screensaver, weather and Mixed Rotation on the panel
+- [ ] Display off, schedule, and starting again after pulling the power
+- [ ] Several hours of playing and idling: no restart, memory steady, no undervoltage
 
 ## Important Pi 5 Scope Note
 

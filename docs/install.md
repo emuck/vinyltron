@@ -80,7 +80,8 @@ For Bonnet PWM mode, GPIO18/PWM must be free. Volumio's onboard/HDMI audio can
 claim that PWM path. Use a USB DAC or I2S output. The installer checks the selected
 Volumio audio card before changing audio/boot settings. If onboard/HDMI audio is
 selected, or the output cannot be verified, it leaves those settings alone and shows
-an audio-conflict warning. Select USB/I2S audio, then reinstall/update Vinyltron.
+an audio-conflict warning. Select USB or I2S audio, then restart the player.
+If **PWM Status** then asks for a reboot, restart once more.
 
 For a verified compatible output, the installer adds:
 
