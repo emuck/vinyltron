@@ -27,7 +27,8 @@ foundation for it.
 - Pause, stop, track-change, reboot, and reconnect handling that avoids flashing stale art
 - Optional progress strip with configurable height and RGB colors
 - Optional compact format overlay for bitrate, sample rate, lossless, and DSD labels
-- FM, HD and DAB radio from the Volumio radio plugin, with its own format label, and an optional
+- Radio labels for the `rtlsdr_radio` Volumio plugin (FM and DAB; [HD Radio needs a version not
+  released yet](docs/radio-and-scrolling.md#which-radio-plugin)), and an optional
   [scrolling title, artist and album line](docs/radio-and-scrolling.md)
 - Idle modes: built-in image, selected folder image, random photo rotation, animated
   screensavers, or a weather display
@@ -61,6 +62,10 @@ Vinyltron is available in the Volumio plugin store on the **beta channel**. Open
 Volumio web UI, go to **Plugins → User Interface**, find Vinyltron, and click Install.
 See the [install guide](docs/install.md) for the full walkthrough, including how to enable
 the beta channel and the ZIP install path if the store is unavailable.
+
+**Versions:** this page describes 0.5.0, now a release candidate. The store and the latest
+release zip are at 0.3.0, without Globe, Mixed Rotation, radio labels or scrolling info. See the
+[changelog](CHANGELOG.md).
 
 The plugin zip bundles prebuilt CPython 3.11 armhf `rgbmatrix` bindings — no on-device
 compilation required. The installer also sets up the `vinyltron` systemd service and

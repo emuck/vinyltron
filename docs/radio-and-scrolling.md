@@ -19,7 +19,14 @@ source, with three differences:
   seconds. Only a new station, a new picture or retuning counts as a new display. Retuning to a
   station you already heard counts as new.
 
-Nothing needs to be configured for radio; it works as soon as the radio plugin plays.
+### Which radio plugin
+
+The radio plugin in the Volumio store, by [foonerd](https://github.com/foonerd/rtlsdr-radio),
+plays FM and DAB. FM stereo and HD Radio, for listeners in the United States and Canada, need a
+modified version of it that is not published yet. The `FM ST` and `HD` labels appear only with
+that version.
+
+Nothing needs to be configured in Vinyltron for radio; it works as soon as the radio plugin plays.
 
 Two limits: a station with no artwork of its own gets no format label, and artwork that fails to
 load is not tried again until the station changes.
