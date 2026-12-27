@@ -20,8 +20,8 @@ Open Vinyltron Settings and set:
 - **Idle Mode**: `Current Weather`
 - In the **Weather** section: your **latitude** and **longitude**, then save it
 
-Until the Weather section is saved, the display shows made-up sample weather. Saving it switches to
-live data for the coordinates entered, so do not leave them at 0, 0.
+Saving the Weather section switches to live data for the coordinates entered, so do not leave them at
+0, 0. Until the first forecast arrives, the display shows made-up sample weather.
 
 The weather-specific controls live in the **Weather** settings section.
 

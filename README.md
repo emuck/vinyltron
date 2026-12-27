@@ -66,6 +66,8 @@ the beta channel and the ZIP install path if the store is unavailable.
 **Versions:** this page describes 0.5.0, now a release candidate. The store and the latest
 release zip are at 0.3.0, without Globe, Mixed Rotation, radio labels or scrolling info. See the
 [changelog](CHANGELOG.md).
+Version 0.3.0 turns off onboard and HDMI audio even if you are using it, so select a USB or I2S
+output before installing. The audio check and **PWM Status** come with 0.5.0.
 
 The plugin zip bundles prebuilt CPython 3.11 armhf `rgbmatrix` bindings — no on-device
 compilation required. The installer also sets up the `vinyltron` systemd service and

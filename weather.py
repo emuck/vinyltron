@@ -244,7 +244,7 @@ class WeatherService:
                 'sunrise',
                 'sunset',
             )),
-            'forecast_days': '1',
+            'forecast_days': '2',  # tomorrow, for the next sunrise after dark
             'temperature_unit': temp_unit,
             'wind_speed_unit': wind_unit,
             'timezone': 'auto',
@@ -315,7 +315,7 @@ class WeatherService:
             sun_event_min = sunset_min
         else:
             sun_event = 'rise'
-            sun_event_min = sunrise_min
+            sun_event_min = (_parse_iso_time_minutes(sunrises[1]) if len(sunrises) > 1 else 0) or sunrise_min
 
         return WeatherData(
             location='',
@@ -458,6 +458,18 @@ def _bdf_glyph(current, bitmap, font_ascent) -> Glyph:
     )
 
 
+_service = (None, None)  # (settings, WeatherService)
+
+
+def _shared_service(**settings) -> WeatherService:
+    """The same service while the settings stay the same, so that a new renderer (each weather
+    turn in Mixed Rotation) starts with the last forecast instead of sample weather."""
+    global _service
+    if _service[0] != settings:
+        _service = (settings, WeatherService(**settings))
+    return _service[1]
+
+
 class MockWeatherRenderer:
     def __init__(
         self,
@@ -488,7 +500,7 @@ class MockWeatherRenderer:
         self.weather = self._mock_weather(self.condition)
         self.service: Optional[WeatherService] = None
         if self.source == 'open_meteo':
-            self.service = WeatherService(
+            self.service = _shared_service(
                 latitude=latitude,
                 longitude=longitude,
                 units=units,

@@ -157,8 +157,8 @@ library:
 **`vinyltron.py`** — Orchestrator daemon
 - Wires volumio_client → display
 - Fetches album art via HTTP and discards results that are already stale when they arrive after a quick track change
-- Uses the configured fallback image as the active-track base image if the album art cannot be
-  fetched or read, then reapplies progress and format overlays. When Volumio names no artwork at
+- Starts the configured idle display if the album art cannot be fetched or read. Outside Mixed
+  Rotation it also shows progress, where it applies, and the format badge for a new album. When Volumio names no artwork at
   all, the previous picture stays, except for radio and in Mixed Rotation, which show the idle display
 - Handles state: playing / paused → show art; stopped → fallback
 - Debounces stopped/non-play states for 1.5 seconds so Volumio's transient between-track
@@ -197,6 +197,7 @@ library:
 [volumio]
 host = "localhost"
 port = 3000
+artwork_enabled = true   # false: art never interrupts the idle display (see also [rotation].album_art)
 
 [display]
 brightness = 80          # 0-100

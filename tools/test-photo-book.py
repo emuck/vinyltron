@@ -324,6 +324,9 @@ class SizeLimitTests(unittest.TestCase):
         chance = b'\x91ispe' + b'\xff' * 16  # the same four letters inside the picture data
         heic.write_bytes(b'\0\0\0\x18ftypheic' + box(512, 512) + box(8064, 6048) + chance)
         self.assertEqual(photo_upload_convert.heif_pixels(heic), 8064 * 6048)
+        padded = struct.pack('>I4sIII', 24, b'ispe', 0, 9000, 7000) + b'\0' * 4
+        heic.write_bytes(b'\0\0\0\x18ftypheic' + box(512, 512) + padded)
+        self.assertEqual(photo_upload_convert.heif_pixels(heic), 9000 * 7000)
         with mock.patch.object(photo_upload_convert.shutil, 'which', return_value='heif-convert'), \
                 mock.patch.object(photo_upload_convert.subprocess, 'run') as run:
             with self.assertRaises(photo_upload_convert.ImageTooLarge):

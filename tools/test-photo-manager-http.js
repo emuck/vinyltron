@@ -73,6 +73,13 @@ controller.photoServer.on('listening', async () => {
             Object.assign({Origin: 'http://127.0.0.1:' + port}, own)), 200);
         assert.equal(randomised, 1);
         assert.equal(await request(port, 'POST', '/api/random', own), 200);
+        // A photo counts as selected only while the idle mode shows it.
+        const settings = {fallback_mode: 'selected', fallback_selected_image: 'real.png'};
+        controller.config = {get: key => settings[key]};
+        const real = () => controller._idleImages().find(image => image.name === 'real.png').selected;
+        assert.equal(real(), true);
+        settings.fallback_mode = 'random_folder';
+        assert.equal(real(), false);
         // Upload limits: cautious defaults, overridable in config.toml, kept within bounds.
         assert.deepEqual([controller._uploadLimits().max_upload_mb, controller._uploadLimits().max_megapixels,
             controller._uploadLimits().max_waiting], [24, 24, 3]);

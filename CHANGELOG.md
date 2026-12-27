@@ -13,7 +13,10 @@ Release candidate for 0.5.0.
   mistake picture data for a size.
 - Artwork that arrives while the display is shutting down or switching off no longer lights the
   panel again.
-- The Globe shows a photo again as soon as a missing one is put back.
+- The Globe shows a photo that was missing and has been put back, the next time it reloads.
+- Weather in Mixed Rotation keeps the last forecast between turns, instead of showing sample values
+  until a new one arrives. After dark it shows the next sunrise, not this morning's.
+- After **Use Random Photos**, the photo chosen before can be selected again.
 - An upload that is given up while waiting frees its place, so the next one is not told the
   player is busy.
 - The PWM setup copes with a damaged state file.

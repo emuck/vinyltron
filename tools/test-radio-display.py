@@ -199,6 +199,27 @@ class RadioDisplayTests(unittest.TestCase):
                         pending[0]['target'](*pending[0]['args'])
                     self.assertEqual(self.app._display.method_calls, [])
 
+    def test_artwork_overtaken_while_waiting_for_the_lock_is_not_drawn(self):
+        pending = []
+        with patch.object(daemon.threading, 'Thread') as worker:
+            worker.side_effect = lambda **kw: types.SimpleNamespace(start=lambda: pending.append(kw))
+            self.app._on_state(fm_state())
+        self.app._display.reset_mock()
+        lock = MagicMock()
+        lock.__enter__.side_effect = lambda *_: setattr(self.app, '_state_seq', self.app._state_seq + 1)
+        with patch.object(self.app, '_overlay_lock', lock):
+            pending[0]['target'](*pending[0]['args'])
+        self.app._display.show_image.assert_not_called()
+
+    def test_progress_is_not_drawn_on_a_panel_that_was_switched_off(self):
+        lock = MagicMock()
+        lock.__enter__.side_effect = lambda *_: setattr(self.app, '_display_on', False)
+        self.app._display.reset_mock()
+        with patch.object(self.app, '_overlay_lock', lock):
+            self.app._sync_progress_from_state({'status': 'play', 'service': 'mpd', 'duration': 200, 'seek': 1000})
+        self.assertEqual(self.app._display.method_calls, [])
+        self.assertIsNone(self.app._progress_timer)
+
     def test_a_badge_worked_out_during_shutdown_is_not_drawn(self):
         def slow_label(*_):
             self.app._running = False

@@ -80,15 +80,15 @@ def prepare_decoding(img):
 def heif_pixels(path):
     """The largest picture a HEIC file declares, read from its headers without decoding it."""
     data = Path(path).read_bytes()
-    # The whole start of the size box (its length, name, version and flags): the name alone
-    # also turns up by chance in the compressed picture.
-    start = struct.pack('>I4sI', 20, b'ispe', 0)
-    largest, at = 0, data.find(start)
+    largest, at = 0, data.find(b'ispe', 4)
     while at != -1:
-        if at + 20 <= len(data):
-            width, height = struct.unpack('>II', data[at + 12:at + 20])
-            largest = max(largest, width * height)
-        at = data.find(start, at + 4)
+        if at + 16 <= len(data):
+            length, _, version, width, height = struct.unpack('>I4sIII', data[at - 4:at + 16])
+            # The name also turns up by chance in the compressed picture. A real size box has
+            # a small length before it (20, or a little more if padded) and zeros after it.
+            if 20 <= length <= 255 and version == 0:
+                largest = max(largest, width * height)
+        at = data.find(b'ispe', at + 4)
     return largest
 
 

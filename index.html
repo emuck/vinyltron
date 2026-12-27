@@ -833,7 +833,7 @@
         <li>Automatic day/night switching with moon phase rendering</li>
         <li>Secondary metric: humidity, wind speed, or AQI glyph</li>
         <li>Configurable location, units, refresh interval, and fps</li>
-        <li>Shows sample weather until you save your location</li>
+        <li>Shows sample weather until your saved location is first fetched</li>
       </ul>
     </div>
     <div class="media-wrap glow-blue">
@@ -1023,10 +1023,8 @@
       <p class="body-text" style="margin-bottom: 1.5rem;">
         Vinyltron is in the Volumio plugin store (beta channel). Find it under
         <em>Plugins → User Interface</em> and install. Select a USB or I2S
-        audio output first: the installer then frees GPIO18/PWM for the matrix by turning off
-        onboard/HDMI audio, and leaves it alone if that is the output in use. Reboot when
-        prompted, check <em>PWM Status</em> in the Hardware settings, then set the panel
-        mapping and idle mode.
+        audio output first: the installer frees GPIO18/PWM for the matrix by turning off
+        onboard/HDMI audio. Reboot when prompted, then set the panel mapping and idle mode.
       </p>
       <p class="body-text" style="margin-bottom: 2.5rem;">
         Full walkthrough in the <a href="https://github.com/emuck/vinyltron/blob/main/docs/install.md" style="color:var(--cyan)">install guide</a>.

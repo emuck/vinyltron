@@ -1256,7 +1256,8 @@ ControllerVinyltron.prototype._setRandomIdleMode = function(res) {
 
 ControllerVinyltron.prototype._idleImages = function() {
     var self = this;
-    var selected = self.config.get('fallback_selected_image') || '';
+    // While another idle mode is on no photo is "selected", so that each can be chosen again.
+    var selected = self.config.get('fallback_mode') === 'selected' && self.config.get('fallback_selected_image') || '';
     return self._idleImageOptions(self._idleFolder()).filter(function(option) {
         return option.value;
     }).map(function(option) {

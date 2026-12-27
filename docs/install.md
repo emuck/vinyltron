@@ -20,6 +20,9 @@ See [hardware setup](hardware.md) for wiring, power, and Bonnet details.
 
 ## Install from the Plugin Store (recommended)
 
+> The store and the latest release zip are at 0.3.0; this guide describes 0.5.0. **Version 0.3.0 turns off onboard and HDMI audio even if you are using it, so select a USB or I2S
+> output before installing.** The audio check and PWM Status come with 0.5.0.
+
 1. Open the Volumio web UI and go to **Plugins → User Interface**.
 2. Find **Vinyltron** and click **Install**.
 3. Wait for the install to complete, then reboot if prompted (the installer
