@@ -38,6 +38,12 @@ rsync -avz --delete --delete-excluded \
   --exclude='.git/' \
   --exclude='.gitignore' \
   --exclude='.claude/' \
+  --exclude='.github/' \
+  --exclude='.env' \
+  --exclude='.env.*' \
+  --exclude='places.json*' \
+  --exclude='photos/' \
+  --exclude='places/' \
   --exclude='dist/' \
   --exclude='docs/' \
   --exclude='rpi-rgb-led-matrix/' \

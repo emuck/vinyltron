@@ -1,10 +1,32 @@
 # Changelog
 
 All notable Vinyltron changes are tracked here. Versions should match `VERSION`,
-`plugin/package.json`, and git tags using the `vX.Y.Z` format.
+`plugin/package.json`, and git tags using the `vX.Y.Z` format (`vX.Y.Z-rcN` for release candidates).
 
 ## [Unreleased]
 
+## [0.5.0-rc4] - 2026-12-19
+
+Release candidate for 0.5.0.
+
+- Photo uploads are limited to protect the Pi's memory. A 48-megapixel JPEG used to make the
+  converter run out of memory. JPEGs are now decoded at a fraction of their size, one upload is
+  received and converted at a time, the converter has a memory ceiling, a HEIC photo is measured
+  before it is decoded, and a photo over the limits is refused with a message. The limits
+  (24 MB, 24 megapixels, 3 waiting) can be changed in the new `[photo_manager]` section of
+  `config.toml`.
+- The photo book and the PWM setup files are flushed to disk when written, so that a power cut
+  is expected to leave the old file or the new one, not a mixture; a photo whose book entry
+  could not be saved is not left behind.
+- Updating the plugin without a network connection no longer removes it when the Python packages
+  are already installed; uninstall removes the installer's extra package source, and leaves it
+  if someone else has changed it; the PWM setup remembers that it added the kernel setting
+  however often it repairs the others, never claims one that was already there, and does not
+  write through a link placed where its state file belongs.
+- Added `THIRD-PARTY-NOTICES.md`, shipped in the plugin package: the GPL-2.0 `rgbmatrix` bindings
+  (with where their source is and how they were built), fonts, map data and other components.
+
+- Added display support for the radio plugin's FM and HD states.
 - Added scrolling track information: title, artist and album pass across the display on a black
   strip, using the format font. Choose web radio, all radio (web, FM, HD) or all playback, with
   settings for color, distance from the bottom, pause, speed, and whether it continues after the
@@ -21,6 +43,21 @@ All notable Vinyltron changes are tracked here. Versions should match `VERSION`,
   location (HEIC included), search for a town when a photo has none, and rename, move or
   delete places.
 - Photo book places are grouped in albums; choose one, or all of them, to show on the globe.
+- Hardening found in the release review: the Photo Manager answers a malformed address with an
+  error instead of stopping Volumio, refuses changes requested by pages from other websites,
+  and does not follow links in the idle-photo folder; settings text containing `$` is saved
+  as typed; the daemon no longer risks hanging on a reload or stop signal; a screensaver frame
+  that fails (the first one included) is restarted instead of freezing the panel; nothing is
+  drawn after the panel is cleared at shutdown; the Globe `recent` mode now cycles
+  through all 30 places; re-adding a photo no longer lists it twice; editing a place's first
+  date keeps its other visit dates; the plugin zip no longer carries the project web page or
+  CI files, and `tools/test-package.sh` no longer touches files in your working copy.
+- The plugin package now includes the text of the GPL-2.0 license.
+- Fixed the format label staying on the panel (on the screensaver, the idle image or the next
+  track's artwork) when playback stopped, artwork failed to load or the track changed before the
+  label's time was up. 0.4.3 has this too.
+- Fixed the PWM Status field in Volumio's settings always reading "unavailable": the service's
+  runtime folder now lets the settings page read the status file.
 
 ## [0.4.3] - 2026-11-24
 

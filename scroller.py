@@ -63,10 +63,6 @@ class Scroller:
         self._shown = None      # (identity, text) of the last pass started
         self._ended_at = None
 
-    @property
-    def passing(self) -> bool:
-        return self._text is not None
-
     def step(self, now: float, identity: str, text: str, width_of, cols: int,
              speed: int, pause: float, may_start: bool) -> Tuple[Optional[Tuple[str, int]], float]:
         """Advance by one frame.

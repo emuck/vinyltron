@@ -212,6 +212,17 @@ class PickTests(unittest.TestCase):
         ordered = sorted(sample(), key=lambda v: v.last, reverse=True)
         self.assertEqual([first[0], second[0]], [ordered[0].id, ordered[1].id])
 
+    def test_recent_walks_its_whole_pool(self):
+        many = [sample()[0]._replace(id='p%d' % i, last='%d-06-01' % (1990 + i)) for i in range(45)]
+        picker = places.Picker(many, 'recent', random.Random(1), prefer_photos=False)
+        history, seen = [], []
+        for _ in range(90):
+            chosen = picker(history)[0]
+            seen.append(chosen)
+            history = (history + [chosen])[-picker.memory:]
+        self.assertEqual(len(set(seen)), places.RECENT_PLACES)
+        self.assertEqual(seen[:places.RECENT_PLACES], seen[places.RECENT_PLACES:2 * places.RECENT_PLACES])
+
 
 class PreferenceTests(unittest.TestCase):
     def place(self, key, country, photos=('c_1.png',), visits=1):

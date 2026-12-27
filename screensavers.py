@@ -193,7 +193,7 @@ class Globe:
             start, tilt=tilt, spin_seconds=spin_seconds, home_radius=home, zoom=bool(zoom),
             spin_hold=_number(spin_hold_seconds, 30.0, 1.0, 3600.0),
             hold_seconds=self.hold_seconds,
-            picker=picker, recent_limit=20 if picker else Director.RECENT,
+            picker=picker, recent_limit=picker.memory if picker else Director.RECENT,
             hold_for=self._hold_for,
             zoom_in_seconds=_number(zoom_in_seconds, 4.0, 1.0, 30.0),
             zoom_out_seconds=_number(zoom_out_seconds, 3.0, 1.0, 30.0),

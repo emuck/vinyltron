@@ -123,3 +123,10 @@ scroll_color = [255, 255, 255]
 scroll_offset = 2          # pixels above the bottom edge or progress bar
 scroll_pause_seconds = 20  # rest between passes; 0 repeats continuously
 scroll_speed = "medium"    # slow | medium | fast
+
+[photo_manager]
+# Limits for photos sent to the Photo Manager. They keep a big upload from using up the Pi's
+# memory; the values shown are the cautious defaults, used when this section is missing.
+max_upload_mb = 24      # largest photo file, 1-64
+max_megapixels = 24     # most pixels in a photo (JPEGs may have 4x as many), 4-100
+max_waiting = 3         # photos that may wait while another is converted, 0-16

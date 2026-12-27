@@ -3,6 +3,8 @@
 import json
 import os
 import pathlib
+import stat
+import struct
 import subprocess
 import sys
 import tempfile
@@ -16,6 +18,7 @@ from PIL import Image  # noqa: E402
 from PIL.PngImagePlugin import PngInfo  # noqa: E402
 
 import photo_book  # noqa: E402
+import photo_upload_convert  # noqa: E402
 import places  # noqa: E402
 
 LISBON = (38.7200, -9.1400)
@@ -31,8 +34,9 @@ def photo(folder, name, position=None, date='', color=(10, 20, 30)):
             degrees = int(value)
             minutes = int((value - degrees) * 60)
             return (float(degrees), float(minutes), round((value - degrees - minutes / 60) * 3600, 3))
-        exif.get_ifd(0x8825).update({1: 'N' if position[0] >= 0 else 'S', 2: dms(position[0]),
-                                     3: 'E' if position[1] >= 0 else 'W', 4: dms(position[1])})
+        # assigned as a whole: Pillow 9.5 (the Pi's) drops a GPS block edited in place
+        exif[0x8825] = {1: 'N' if position[0] >= 0 else 'S', 2: dms(position[0]),
+                        3: 'E' if position[1] >= 0 else 'W', 4: dms(position[1])}
     path = os.path.join(folder, name)
     Image.new('RGB', (300, 200), color).save(path, exif=exif)
     return path
@@ -100,8 +104,52 @@ class AddTests(Book):
         (entry,) = self.entries()
         stored = pathlib.Path(self.data, 'photos', entry['photos'][0])
         stored.unlink()
-        self.assertNotIn('duplicate', self.add('a.jpg'))
+        self.assertTrue(self.add('a.jpg')['restored'])
         self.assertTrue(stored.is_file())
+        (entry,) = self.entries()
+        self.assertEqual(entry['photos'], [stored.name])  # named once, not twice
+
+    def test_files_reach_the_disk_before_the_book_points_at_them(self):
+        with mock.patch.object(photo_book.os, 'fsync', wraps=os.fsync) as synced:
+            self.add('a.jpg')
+        # photo, backup-less first save: each file once, and its folder once
+        self.assertGreaterEqual(synced.call_count, 4)
+
+    def test_restoring_a_picture_keeps_the_edits_made_to_its_place(self):
+        self.add('a.jpg')
+        (place,) = photo_book.list_entries(self.data)['places']
+        photo_book.update(self.data, place['id'], {'name': 'Renamed', 'lat': 10.0, 'lng': 10.0})
+        (entry,) = self.entries()
+        pathlib.Path(self.data, 'photos', entry['photos'][0]).unlink()
+        self.assertTrue(self.add('a.jpg')['restored'])
+        (after,) = self.entries()  # still one place, as edited
+        self.assertEqual((after['name'], after['lat']), ('Renamed', 10.0))
+
+    def test_a_folder_that_cannot_be_flushed_never_loses_the_photo(self):
+        real = os.fsync
+
+        def fail_on_folders(fd):
+            if stat.S_ISDIR(os.fstat(fd).st_mode):
+                raise OSError('flush failed')
+            real(fd)
+
+        with mock.patch.object(photo_book.os, 'fsync', side_effect=fail_on_folders):
+            self.add('a.jpg')
+        (entry,) = self.entries()
+        self.assertTrue(pathlib.Path(self.data, 'photos', entry['photos'][0]).is_file())
+
+    def test_a_book_that_cannot_be_saved_leaves_no_orphan_picture(self):
+        real = photo_book._write_file
+
+        def fail_for_the_book(path, data):
+            if path.endswith('places.json'):
+                raise OSError('disk full')
+            return real(path, data)
+
+        with mock.patch.object(photo_book, '_write_file', side_effect=fail_for_the_book):
+            with self.assertRaises(OSError):
+                self.add('a.jpg')
+        self.assertEqual(os.listdir(os.path.join(self.data, 'photos')), [])
 
     def test_a_failed_write_leaves_the_old_photo_whole_and_no_litter(self):
         self.add('a.jpg')
@@ -122,7 +170,7 @@ class AddTests(Book):
         outside.write_text('keep me')
         stored.unlink()
         stored.symlink_to(outside)
-        self.assertNotIn('duplicate', self.add('a.jpg'))
+        self.assertTrue(self.add('a.jpg')['restored'])
         self.assertEqual(outside.read_text(), 'keep me')
         self.assertTrue(stored.is_file() and not stored.is_symlink())
 
@@ -162,6 +210,14 @@ class AddTests(Book):
 
 
 class EditTests(Book):
+    def test_editing_the_first_date_keeps_the_other_visits(self):
+        self.add('a.jpg', date='2024-06-15')
+        self.add('b.jpg', date='2025-07-01', color=(90, 20, 30))  # same spot: a second visit
+        (place,) = photo_book.list_entries(self.data)['places']
+        photo_book.update(self.data, place['id'], {'date': '2023-05-02'})
+        (entry,) = self.entries()
+        self.assertEqual((entry['date'], entry['dates']), ('2023-05-02', ['2023-05-02', '2025-07-01']))
+
     def test_list_rename_move_and_delete(self):
         self.add('a.jpg')
         (place,) = photo_book.list_entries(self.data)['places']
@@ -210,6 +266,79 @@ class AlbumTests(Book):
         photo_book.update(self.data, mine['id'], {'album': 'Trips'})
         self.assertEqual(len(places.load_places(self.data)), 2)
         self.assertEqual(photo_book.list_entries(self.data)['show'], '')
+
+
+class SizeLimitTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.folder = temp.name
+        patcher = mock.patch.dict(os.environ, {'VINYLTRON_MAX_MEGAPIXELS': '1'})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def save(self, name, size, **kwargs):
+        path = pathlib.Path(self.folder, name)
+        Image.new('RGB', size, (200, 30, 30)).save(path, **kwargs)
+        return path
+
+    def test_a_photo_with_too_many_pixels_is_refused_before_it_is_decoded(self):
+        big = self.save('big.png', (1200, 1000))  # 1.2 MP against a limit of 1
+        with self.assertRaises(photo_upload_convert.ImageTooLarge):
+            photo_upload_convert.open_source_image(big, 'big.png')
+        with self.assertRaises(photo_book.BookError) as caught:
+            photo_book.add(os.path.join(self.folder, 'book'), big, 'big.png', chosen={'lat': 1, 'lng': 1})
+        self.assertIn('megapixels', str(caught.exception))
+        self.assertFalse(os.path.exists(os.path.join(self.folder, 'book', 'places.json')))
+
+    def test_a_jpeg_may_be_larger_because_it_is_decoded_small(self):
+        path = self.save('big.jpg', (2400, 1600))  # 3.8 MP: over the limit for a PNG, within 4x for a JPEG
+        image = photo_upload_convert.open_source_image(path, 'big.jpg')
+        self.assertLess(image.size[0], 2400)  # decoded at a fraction of its size
+        self.assertGreaterEqual(min(image.size), 512)
+
+    def test_the_limit_still_applies_to_jpegs_that_cannot_be_decoded_small(self):
+        thin = self.save('thin.jpg', (8000, 400))  # 3.2 MP, too narrow to be reduced
+        with self.assertRaises(photo_upload_convert.ImageTooLarge):
+            photo_upload_convert.open_source_image(thin, 'thin.jpg')
+        progressive = self.save('p.jpg', (1500, 1000), progressive=True)  # 1.5 MP, needs it all
+        with self.assertRaises(photo_upload_convert.ImageTooLarge):
+            photo_upload_convert.open_source_image(progressive, 'p.jpg')
+
+    def test_a_heic_is_measured_from_its_headers_before_it_is_decoded(self):
+        box = lambda w, h: struct.pack('>I4sIII', 20, b'ispe', 0, w, h)
+        heic = pathlib.Path(self.folder, 'big.heic')
+        heic.write_bytes(b'\0\0\0\x18ftypheic' + box(512, 512) + box(8064, 6048))
+        self.assertEqual(photo_upload_convert.heif_pixels(heic), 8064 * 6048)
+        with mock.patch.object(photo_upload_convert.subprocess, 'run') as run:
+            with self.assertRaises(photo_upload_convert.ImageTooLarge):
+                photo_upload_convert.open_heic_with_heif_convert(heic)
+            run.assert_not_called()
+
+    def test_the_reported_source_size_is_the_photos_own(self):
+        path = self.save('big.jpg', (2400, 1600))
+        result = photo_upload_convert.convert_image(path, pathlib.Path(self.folder, 'out'), 'big.jpg', 64)
+        self.assertEqual(result['source_size'], [2400, 1600])
+
+    def test_upright_square_matches_pillows_own_turning(self):
+        from PIL import ImageOps
+        for orientation in range(1, 9):
+            image = Image.new('RGB', (300, 200), (0, 0, 255))
+            image.paste((255, 0, 0), (0, 0, 100, 100))  # a marker in one corner
+            exif = Image.Exif()
+            exif[0x0112] = orientation
+            path = pathlib.Path(self.folder, 'o%d.jpg' % orientation)
+            image.save(path, quality=100, subsampling=0, exif=exif)
+            opened = Image.open(path)
+            opened.load()
+            turned = ImageOps.exif_transpose(opened).convert('RGB')
+            side = min(turned.size)
+            expected = ImageOps.fit(turned, (side, side))
+            got = photo_upload_convert.upright_square(opened)
+            self.assertEqual(got.size, expected.size)
+            self.assertEqual(got.getpixel((5, 5)), expected.getpixel((5, 5)), orientation)
+            self.assertEqual(got.getpixel((got.size[0] - 5, got.size[1] - 5)),
+                             expected.getpixel((got.size[0] - 5, got.size[1] - 5)), orientation)
 
 
 if __name__ == '__main__':

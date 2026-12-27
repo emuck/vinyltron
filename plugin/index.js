@@ -13,6 +13,11 @@ var CONFIG_TOML = '/data/configuration/user_interface/vinyltron/config.toml';
 var BUNDLED_CONFIG_TOML = __dirname + '/vinyltron/config.toml';
 var DEFAULT_IDLE_FOLDER = '/data/INTERNAL/Vinyltron/idle-images';
 var DEFAULT_PLACES_FOLDER = '/data/INTERNAL/Vinyltron/places';
+var MAX_PLAIN_REQUEST_BYTES = 64 * 1024;  // requests that carry no photo
+var CONVERSION_TIMEOUT_MS = 180000;  // HEIC is slow to decode on a Pi 3B
+var UPLOAD_STALL_MS = 60000;         // an upload that stops sending gives up its turn
+// Time to receive a whole request, which for a queued upload includes waiting its turn.
+var REQUEST_TIMEOUT_MS = 15 * 60 * 1000;
 var IMAGE_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.bmp', '.gif', '.webp'];
 var SYSTEMCTL = '/usr/bin/sudo /bin/systemctl';
 // Binds to all interfaces — designed for trusted home LAN use, no authentication
@@ -20,7 +25,12 @@ var PHOTO_MANAGER_HOST = '0.0.0.0';
 var PHOTO_MANAGER_PORT_DEFAULT = 3018;
 var PHOTO_MANAGER_PORT_MIN = 1024;
 var PHOTO_MANAGER_PORT_MAX = 65535;
-var PHOTO_MANAGER_MAX_BYTES = 32 * 1024 * 1024;
+// Upload limits come from [photo_manager] in config.toml, kept within these bounds.
+var UPLOAD_LIMITS = {
+    max_upload_mb: {fallback: 24, low: 1, high: 64},
+    max_megapixels: {fallback: 24, low: 4, high: 100},
+    max_waiting: {fallback: 3, low: 0, high: 16}
+};
 
 module.exports = ControllerVinyltron;
 
@@ -748,8 +758,16 @@ ControllerVinyltron.prototype._startPhotoManager = function() {
 
     self.photoManagerError = null;
     self.photoServer = http.createServer(function(req, res) {
-        self._handlePhotoManagerRequest(req, res);
+        // This runs inside Volumio's own process: a bad request must never throw out of here.
+        try {
+            self._handlePhotoManagerRequest(req, res);
+        } catch (e) {
+            self.logger.error('Vinyltron: photo manager request failed: ' + e);
+            if (!res.headersSent) self._json(res, 400, {ok: false, error: 'Bad request'});
+            else res.end();
+        }
     });
+    self.photoServer.requestTimeout = REQUEST_TIMEOUT_MS;
     self.photoServer.on('error', function(e) {
         self.logger.error('Vinyltron: photo manager server failed: ' + e);
         self.photoManagerError = e.message || String(e);
@@ -782,6 +800,21 @@ ControllerVinyltron.prototype._handlePhotoManagerRequest = function(req, res) {
     var parsed = new URL(req.url || '/', 'http://localhost');
     var pathname = parsed.pathname || '/';
 
+    // A page on another website can make a browser send a request here. Browsers say which
+    // site did it; only pages served by this manager itself may change anything.
+    if (req.method !== 'GET' && req.method !== 'HEAD' && req.headers.origin) {
+        // Scheme, host and port must all be the manager's own.
+        var theirs = null, own = '';
+        try {
+            theirs = new URL(req.headers.origin).origin;
+            own = new URL('http://' + req.headers.host).origin;
+        } catch (e) { /* not a URL */ }
+        if (theirs !== own) {
+            self._json(res, 403, {ok: false, error: 'Request came from another site'});
+            return;
+        }
+    }
+
     if (req.method === 'GET' && (pathname === '/' || pathname === '/photos' || pathname === '/photo-manager.html')) {
         self._sendFile(res, path.join(__dirname, 'photo-manager.html'), 'text/html; charset=utf-8');
         return;
@@ -804,8 +837,10 @@ ControllerVinyltron.prototype._handlePhotoManagerRequest = function(req, res) {
     }
 
     if (req.method === 'POST' && pathname === '/api/upload') {
-        self._readJsonBody(req, res, function(body) {
-            self._uploadIdleImage(body, res);
+        self._uploadTurn(req, res, function(finished) {
+            self._readJsonBody(req, res, function(body) {
+                self._uploadIdleImage(body, res, finished);
+            }, finished, true);
         });
         return;
     }
@@ -861,10 +896,17 @@ ControllerVinyltron.prototype._handlePhotoManagerRequest = function(req, res) {
             return;
         }
         var action = pathname.slice('/api/places/'.length);
-        if (action === 'add' || action === 'update' || action === 'delete' || action === 'show') {
+        if (action === 'add') {
+            self._uploadTurn(req, res, function(finished) {
+                self._readJsonBody(req, res, function(body) {
+                    self._addToPhotoBook(body, res, finished);
+                }, finished, true);
+            });
+            return;
+        }
+        if (action === 'update' || action === 'delete' || action === 'show') {
             self._readJsonBody(req, res, function(body) {
-                if (action === 'add') self._addToPhotoBook(body, res);
-                else if (action === 'show') {
+                if (action === 'show') {
                     // Reload so the globe changes album straight away.
                     self._photoBook(action, {album: body.album}, res, function() {
                         self._service('reload', 'globe album');
@@ -878,12 +920,17 @@ ControllerVinyltron.prototype._handlePhotoManagerRequest = function(req, res) {
     self._json(res, 404, {ok: false, error: 'Not found'});
 };
 
+// The Python helpers read the photo size limit from here, not from the config file.
+ControllerVinyltron.prototype._helperEnv = function() {
+    return Object.assign({}, process.env, {VINYLTRON_MAX_MEGAPIXELS: String(this._uploadLimits().max_megapixels)});
+};
+
 ControllerVinyltron.prototype._photoBook = function(command, request, res, done) {
     var self = this;
     var script = path.join(__dirname, 'vinyltron', 'photo_book.py');
     if (!fs.existsSync(script)) script = path.join(__dirname, '..', 'photo_book.py');
     var child = execFile('/usr/bin/python3', [script, '--config', CONFIG_TOML, command],
-        {timeout: 60000, maxBuffer: 4 * 1024 * 1024}, function(error, stdout, stderr) {
+        {timeout: CONVERSION_TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024, env: self._helperEnv()}, function(error, stdout, stderr) {
             if (done) done();
             var reply = null;
             if (!error) {
@@ -901,6 +948,10 @@ ControllerVinyltron.prototype._photoBook = function(command, request, res, done)
             if (reply.ok && (reply.place || command === 'delete') && command !== 'show') self._scheduleBookReload();
             self._json(res, reply.ok ? 200 : 400, reply);
         });
+    // A helper that exits early must not turn into an unhandled error in Volumio's process.
+    child.stdin.on('error', function(e) {
+        self.logger.warn('Vinyltron: photo book ' + command + ' did not take its input: ' + e);
+    });
     child.stdin.end(JSON.stringify(request));
 };
 
@@ -915,28 +966,34 @@ ControllerVinyltron.prototype._scheduleBookReload = function() {
     }, 8000);
 };
 
-ControllerVinyltron.prototype._addToPhotoBook = function(body, res) {
+// `finished` gives up the upload's turn; it is called on every path once the upload is dealt with.
+ControllerVinyltron.prototype._addToPhotoBook = function(body, res, finished) {
+    var self = this;
     var filename = this._sanitizeFilename(body.filename || 'photo') || 'photo';
     var buffer = Buffer.from(String(body.data || ''), 'base64');
-    if (!buffer.length) {
-        this._json(res, 400, {ok: false, error: 'No image data received'});
+    if (!buffer.length || buffer.length > this._uploadLimits().maxPhotoBytes) {
+        if (!buffer.length) this._json(res, 400, {ok: false, error: 'No image data received'});
+        else this._json(res, 413, {ok: false, error: 'Upload is too large'});
+        finished();
         return;
     }
 
     var tmpDir, tmpPath;
+    var done = function() {
+        if (tmpDir) fs.remove(tmpDir, function() {});
+        finished();
+    };
     try {
         tmpDir = fs.mkdtempSync('/tmp/vinyltron-upload-');
         tmpPath = path.join(tmpDir, filename);
         fs.writeFileSync(tmpPath, buffer);
+        self._photoBook('add', {file: tmpPath, source_name: filename, chosen: body.chosen || null,
+            album: body.album || ''}, res, done);
     } catch (e) {
-        this.logger.error('Vinyltron: photo book staging failed: ' + e);
+        this.logger.error('Vinyltron: photo book upload failed: ' + e);
         this._json(res, 500, {ok: false, error: 'Could not save upload'});
-        return;
+        done();
     }
-
-    this._photoBook('add', {file: tmpPath, source_name: filename, chosen: body.chosen || null,
-        album: body.album || ''}, res,
-        function() { fs.remove(tmpDir, function() {}); });
 };
 
 ControllerVinyltron.prototype._placesFolder = function() {
@@ -969,94 +1026,190 @@ ControllerVinyltron.prototype._safePlacesPhotoPath = function(encoded) {
     }
 };
 
-ControllerVinyltron.prototype._readJsonBody = function(req, res, callback) {
+// What a photo upload may cost this player. A Pi 3B has under 1 GB for everything, so the
+// defaults are cautious: one photo of up to 24 MB and 24 megapixels converted at a time, and
+// a few more allowed to wait their turn.
+ControllerVinyltron.prototype._uploadLimits = function() {
+    var content = '';
+    try {
+        content = fs.readFileSync(CONFIG_TOML, 'utf8');
+    } catch (e) { /* the defaults apply */ }
+    var limits = {};
+    Object.keys(UPLOAD_LIMITS).forEach(function(key) {
+        var rule = UPLOAD_LIMITS[key];
+        var value = parseFloat(ControllerVinyltron.prototype._tomlValue(content, 'photo_manager', key));
+        if (key === 'max_waiting') value = Math.floor(value);
+        limits[key] = isNaN(value) ? rule.fallback : Math.min(rule.high, Math.max(rule.low, value));
+    });
+    // The page sends a photo as base64 text inside JSON: a third larger, plus a little more.
+    limits.maxPhotoBytes = Math.floor(limits.max_upload_mb * 1024 * 1024);
+    limits.maxRequestBytes = Math.ceil(limits.maxPhotoBytes * 4 / 3) + 16384;
+    return limits;
+};
+
+// Photos are dealt with one at a time, from reading the upload to the end of its conversion,
+// so only one is ever in memory. `job(finished)` runs when it is this one's turn. Until then
+// its body is left unread; when too many are already waiting it is turned away.
+ControllerVinyltron.prototype._uploadTurn = function(req, res, job) {
+    var self = this;
+    var queue = self._uploadQueue = self._uploadQueue || [];
+    var turn = function() {
+        self._uploading = true;
+        var over = false;
+        var finished = function() {
+            if (over) return;
+            over = true;
+            self._uploading = false;
+            var next = queue.shift();
+            if (next) next();
+        };
+        if (req.socket && req.socket.destroyed) return finished();  // gave up while waiting
+        try {
+            job(finished);
+        } catch (e) {
+            self.logger.error('Vinyltron: photo upload failed: ' + e);
+            if (!res.headersSent) self._json(res, 500, {ok: false, error: 'Could not save upload'});
+            finished();
+        }
+    };
+    if (!self._uploading) {
+        turn();
+    } else if (queue.length >= self._uploadLimits().max_waiting) {
+        self._json(res, 503, {ok: false, error: 'The player is busy with other photos. Try again in a moment.'});
+        req.resume();  // throw the photo away as it arrives
+    } else {
+        queue.push(turn);
+    }
+};
+
+// `callback(body)` runs once the whole body is in. Otherwise `failed()` runs, once.
+ControllerVinyltron.prototype._readJsonBody = function(req, res, callback, failed, isUpload) {
     var self = this;
     var chunks = [];
     var total = 0;
-    var rejected = false;
+    var settled = false;
+    var limit = isUpload ? self._uploadLimits().maxRequestBytes : MAX_PLAIN_REQUEST_BYTES;
+
+    var stalled = null;
+    function give_up(code, message) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(stalled);
+        chunks = [];
+        if (code) self._json(res, code, {ok: false, error: message});
+        if (failed) failed();
+    }
+
+    if (Number(req.headers['content-length']) > limit) {
+        give_up(413, 'Upload is too large');
+        req.resume();
+        return;
+    }
+
+    function watch() {
+        clearTimeout(stalled);
+        stalled = setTimeout(function() {
+            give_up(408, 'The upload stopped part way');
+            req.destroy();
+        }, self._uploadStallMs || UPLOAD_STALL_MS);
+    }
+    if (isUpload) watch();
 
     req.on('data', function(chunk) {
-        if (rejected) return;
+        if (settled) return;
+        if (isUpload) watch();
         total += chunk.length;
-        if (total > PHOTO_MANAGER_MAX_BYTES) {
-            rejected = true;
-            self._json(res, 413, {ok: false, error: 'Upload is too large'});
-            req.destroy();
+        if (total > limit) {
+            give_up(413, 'Upload is too large');  // and keep discarding, so the answer arrives
             return;
         }
         chunks.push(chunk);
     });
     req.on('end', function() {
-        if (rejected) return;
+        if (settled) return;
+        clearTimeout(stalled);
+        var body;
         try {
             var text = Buffer.concat(chunks).toString('utf8');
-            callback(text ? JSON.parse(text) : {});
+            chunks = [];
+            body = text ? JSON.parse(text) : {};
         } catch (e) {
-            self._json(res, 400, {ok: false, error: 'Invalid JSON'});
+            give_up(400, 'Invalid JSON');
+            return;
+        }
+        settled = true;
+        try {
+            callback(body);
+        } catch (e) {
+            self.logger.error('Vinyltron: photo manager request failed: ' + e);
+            if (!res.headersSent) self._json(res, 500, {ok: false, error: 'Request failed'});
+            if (failed) failed();
         }
     });
     req.on('error', function(e) {
         self.logger.warn('Vinyltron: photo manager request failed: ' + e);
+        give_up(0);
+    });
+    req.on('close', function() {
+        if (!req.complete) give_up(0);  // the upload was abandoned part way
     });
 };
 
-ControllerVinyltron.prototype._uploadIdleImage = function(body, res) {
+ControllerVinyltron.prototype._uploadIdleImage = function(body, res, finished) {
     var self = this;
-    var filename = self._sanitizeFilename(body.filename || 'photo');
-    var data = body.data || '';
-    if (!data) {
-        self._json(res, 400, {ok: false, error: 'No image data received'});
+    var filename = self._sanitizeFilename(body.filename || 'photo') || 'photo';
+    var buffer = Buffer.from(String(body.data || ''), 'base64');
+    if (!buffer.length || buffer.length > self._uploadLimits().maxPhotoBytes) {
+        if (!buffer.length) self._json(res, 400, {ok: false, error: 'No image data received'});
+        else self._json(res, 413, {ok: false, error: 'Upload is too large'});
+        finished();
         return;
     }
 
-    var buffer;
+    var tmpDir;
+    var done = function() {
+        if (tmpDir) fs.remove(tmpDir, function() {});
+        finished();
+    };
+    var fail = function(e) {
+        self.logger.error('Vinyltron: photo upload failed: ' + e);
+        self._json(res, 500, {ok: false, error: 'Could not save upload'});
+        done();
+    };
     try {
-        buffer = Buffer.from(data, 'base64');
-    } catch (e) {
-        self._json(res, 400, {ok: false, error: 'Invalid image data'});
-        return;
-    }
-    if (!buffer.length || buffer.length > PHOTO_MANAGER_MAX_BYTES) {
-        self._json(res, 413, {ok: false, error: 'Upload is too large'});
-        return;
-    }
-
-    var folder = self._idleFolder();
-    var tmpDir, tmpPath;
-    try {
+        var folder = self._idleFolder();
         tmpDir = fs.mkdtempSync('/tmp/vinyltron-upload-');
-        tmpPath = path.join(tmpDir, filename || 'photo');
+        var tmpPath = path.join(tmpDir, filename);
         fs.ensureDirSync(folder);
         fs.writeFileSync(tmpPath, buffer);
+        execFile('/usr/bin/python3', [
+            self._photoConverterPath(),
+            tmpPath,
+            folder,
+            '--source-name',
+            filename
+        ], {timeout: CONVERSION_TIMEOUT_MS, maxBuffer: 1024 * 1024, env: self._helperEnv()}, function(error, stdout, stderr) {
+            done();
+            if (error) {
+                self.logger.error('Vinyltron: photo upload conversion failed: ' + error + ' ' + stderr);
+                var tooBig = /megapixels/.test(String(stderr));
+                self._json(res, tooBig ? 413 : 500, {ok: false,
+                    error: tooBig ? 'This photo has too many pixels for the player' : 'Could not convert image'});
+                return;
+            }
+
+            try {
+                var result = JSON.parse(stdout);
+                self._service('reload', 'idle photo upload');
+                self._json(res, 200, {ok: true, image: result, images: self._idleImages()});
+            } catch (e) {
+                self.logger.error('Vinyltron: photo upload returned invalid JSON: ' + stdout);
+                self._json(res, 500, {ok: false, error: 'Could not read conversion result'});
+            }
+        });
     } catch (e) {
-        self.logger.error('Vinyltron: photo upload staging failed: ' + e);
-        self._json(res, 500, {ok: false, error: 'Could not save upload'});
-        return;
+        fail(e);
     }
-
-    execFile('/usr/bin/python3', [
-        self._photoConverterPath(),
-        tmpPath,
-        folder,
-        '--source-name',
-        filename || 'photo'
-    ], {timeout: 60000, maxBuffer: 1024 * 1024}, function(error, stdout, stderr) {
-        fs.remove(tmpDir, function() {});
-        if (error) {
-            self.logger.error('Vinyltron: photo upload conversion failed: ' + error + ' ' + stderr);
-            self._json(res, 500, {ok: false, error: 'Could not convert image'});
-            return;
-        }
-
-        try {
-            var result = JSON.parse(stdout);
-            self._service('reload', 'idle photo upload');
-            self._json(res, 200, {ok: true, image: result, images: self._idleImages()});
-        } catch (e) {
-            self.logger.error('Vinyltron: photo upload returned invalid JSON: ' + stdout);
-            self._json(res, 500, {ok: false, error: 'Could not read conversion result'});
-        }
-    });
 };
 
 ControllerVinyltron.prototype._deleteIdleImage = function(body, res) {
@@ -1104,7 +1257,7 @@ ControllerVinyltron.prototype._idleImages = function() {
         return option.value;
     }).map(function(option) {
         var imagePath = path.join(self._idleFolder(), option.value);
-        var stat = fs.statSync(imagePath);
+        var stat = fs.lstatSync(imagePath);
         return {
             name: option.value,
             selected: option.value === selected,
@@ -1125,7 +1278,8 @@ ControllerVinyltron.prototype._safeIdleImagePath = function(filename) {
     if (IMAGE_EXTENSIONS.indexOf(ext) === -1) return null;
     var imagePath = path.join(this._idleFolder(), filename);
     try {
-        if (!fs.statSync(imagePath).isFile()) return null;
+        // lstat: a link inside the folder must not lead to some other file
+        if (!fs.lstatSync(imagePath).isFile()) return null;
     } catch (e) {
         return null;
     }
@@ -1139,7 +1293,8 @@ ControllerVinyltron.prototype._photoConverterPath = function() {
 };
 
 ControllerVinyltron.prototype._sendFile = function(res, filePath, contentType) {
-    fs.readFile(filePath, function(error, data) {
+    // O_NOFOLLOW: a file swapped for a link after it was checked is not followed either.
+    fs.readFile(filePath, {flag: fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW}, function(error, data) {
         if (error) {
             res.writeHead(404, {'Content-Type': 'application/json'});
             res.end(JSON.stringify({ok: false, error: 'Not found'}));
@@ -1276,7 +1431,7 @@ ControllerVinyltron.prototype._patchTomlInSection = function(content, section, k
     var keyRe = new RegExp('^(\\s*)' + key + '\\s*=.*$', 'm');
 
     if (keyRe.test(body)) {
-        body = body.replace(keyRe, '$1' + line);
+        body = body.replace(keyRe, function(match, indent) { return indent + line; });
     } else if (afterKey) {
         var afterKeyRe = new RegExp('^(\\s*)' + afterKey + '\\s*=.*$', 'm');
         if (afterKeyRe.test(body)) {
@@ -1333,7 +1488,7 @@ ControllerVinyltron.prototype._idleImageOptions = function(folder) {
     try {
         var files = fs.readdirSync(folder).filter(function(name) {
             var ext = path.extname(name).toLowerCase();
-            return name[0] !== '.' && IMAGE_EXTENSIONS.indexOf(ext) !== -1 && fs.statSync(path.join(folder, name)).isFile();
+            return name[0] !== '.' && IMAGE_EXTENSIONS.indexOf(ext) !== -1 && fs.lstatSync(path.join(folder, name)).isFile();
         }).sort();
         options = files.map(function(name) {
             return {value: name, label: name};

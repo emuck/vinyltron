@@ -11,8 +11,10 @@ The photo manager defaults to:
 http://volumio.local:3018/photos
 ```
 
-It is available only on the local network and has no authentication. It is intended for a
-trusted home LAN.
+The address is an example: use your player's own name or IP address if `volumio.local` does not
+resolve. The manager listens on every network interface of the Pi and has no password, so
+anyone who can reach the port can see and change your photos. It is meant for a trusted home
+network; do not forward the port from your router.
 
 If the default port is already used by another service on the Pi:
 
@@ -62,17 +64,41 @@ Look for:
 
 ## Photo Uploads Fail
 
-The web photo manager writes uploads to a temporary file, calls the bundled
-`photo_upload_convert.py` helper, and stores only an optimized 64x64 PNG in the idle
-folder.
+The web photo manager writes uploads to a temporary file and converts them to a small 64x64
+PNG. Idle photos go through the bundled `photo_upload_convert.py` helper into the idle folder;
+photos for the Globe go through `photo_book.py` into the photo book.
+
+The player has under 1 GB of memory to share with Volumio, so the Photo Manager keeps uploads
+small. By default a photo can be up to 24 MB and 24 megapixels (a JPEG may have four times as
+many pixels, because it is decoded at a fraction of its size), and photos are converted one at
+a time with up to three more waiting. A photo over a limit is refused with a message, and when
+too many are waiting the page says the player is busy; wait a moment and add it again. A phone
+photo taken at the full 48 megapixels works as a JPEG; as HEIC or PNG it is over the limit, so
+use the phone's JPEG or 12-megapixel setting. (Sizes are in MiB. A progressive or very
+narrow JPEG does not get the fourfold pixel allowance.) To change the limits, add this to `config.toml`
+(the values shown are the defaults) and save; no restart is needed:
+
+```toml
+[photo_manager]
+max_upload_mb = 24      # largest photo file, 1-64
+max_megapixels = 24     # most pixels in a photo, 4-100
+max_waiting = 3         # photos that may wait their turn, 0-16
+```
+
+Raising these can make a photo too big for the converter's memory ceiling, or leave Volumio
+short of memory.
+
+HEIC photos take a while on a Pi 3B: about half a minute for 12 megapixels. WebP photos need a
+Pillow built with WebP support, which some players lack; save those as JPEG.
 
 HEIC/HEIF uploads use `heif-convert` from `libheif-examples`. `install.sh` installs that
 tool from `bookworm-backports` when available; if backports was unreachable during
-install, HEIC uploads fail with a conversion error while JPEG/PNG uploads still work.
-Check the service log for the exact converter error:
+install and no converter was already there, HEIC uploads fail with a conversion error while
+JPEG/PNG uploads still work.
+The photo manager runs inside Volumio, so look in Volumio's log for the exact converter error:
 
 ```bash
-journalctl -u vinyltron -n 100 --no-pager
+journalctl -u volumio -n 100 --no-pager
 which heif-convert
 heif-convert --version
 ```
@@ -114,7 +140,19 @@ Look for:
 - `Format overlay:`
 
 The format label appears once per album, not once per track, so track changes within the
-same album may not show a new badge.
+same album may not show a new badge. For radio it appears when you tune a station or its
+picture changes, not when the song text changes.
+
+## Scrolling Info Does Not Appear
+
+See [Radio and scrolling info](radio-and-scrolling.md) for what each setting does. Check:
+
+- **Scrolling Info** is not `Off`, and the source matches: `Web Radio Only` and `All Radio` do
+  not scroll ordinary music.
+- Something is playing. The line scrolls only during playback.
+- **Keep Scrolling After Artwork** is on if the station has no picture or the artwork has
+  already given way to the idle display.
+- **Pause Between Passes** is not very long. The line rests that many seconds between passes.
 
 ## Matrix Is Blank
 

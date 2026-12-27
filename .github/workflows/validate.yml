@@ -2,7 +2,8 @@ name: Validate
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'release/**']
+    tags: ['v*']
   pull_request:
 
 jobs:
@@ -32,11 +33,13 @@ jobs:
 
       - name: Mixed rotation scheduler checks
         run: |
-          python3 -m pip install pillow requests toml
+          # The Pi runs Pillow 9.5 (the matrix bindings need Pillow below 10), so test against it.
+          python3 -m pip install 'pillow<10' requests toml
           python3 tools/test-mixed-rotation.py
           node tools/test-mixed-rotation.js
           python3 tools/test-pwm-setup.py
           node tools/test-pwm-status.js
+          node tools/test-photo-manager-http.js
 
       - name: Radio display checks
         run: |
@@ -50,7 +53,13 @@ jobs:
           python3 tools/test-photo-book.py
 
       - name: Validate shell scripts
-        run: bash -n plugin/install.sh plugin/uninstall.sh dev-install-plugin.sh tools/build-volumio-plugin.sh tools/install-volumio-plugin-zip.sh tools/test-package.sh
+        run: |
+          for script in $(git ls-files '*.sh'); do
+            bash -n "$script"
+          done
+          # Volumio runs these two with /bin/sh (dash)
+          sh -n plugin/install.sh
+          sh -n plugin/uninstall.sh
 
       - name: Validate config.toml
         run: python3 -c "import tomllib; tomllib.load(open('config.toml','rb')); print('config.toml OK')"

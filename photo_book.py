@@ -22,11 +22,11 @@ import time
 import unicodedata
 from pathlib import Path
 
-from PIL import Image, ImageOps
+from PIL import Image
 
 from globe import unit_vector
 from places import DEFAULT_ALBUM, album_name
-from photo_upload_convert import center_crop_square, open_source_image
+from photo_upload_convert import limit_memory, open_source_image, upright_square
 
 ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
 GAZETTEER = os.path.join(ROOT_DIR, 'assets', 'globe', 'gazetteer.json')
@@ -130,17 +130,30 @@ def _is_plain_file(path):
 
 def _write_file(path, data):
     """Write beside it, then replace: a failure leaves the old file whole, and a link
-    in the way is replaced rather than followed."""
-    handle, temporary = tempfile.mkstemp(dir=os.path.dirname(path) or '.', prefix='.tmp-')
+    in the way is replaced rather than followed. The data and then the new name reach the
+    disk before this returns, so a power cut leaves the old file or the new one, never a
+    mixture (a card can otherwise forget a file it had already renamed)."""
+    folder = os.path.dirname(path) or '.'
+    handle, temporary = tempfile.mkstemp(dir=folder, prefix='.tmp-')
     try:
         with os.fdopen(handle, 'wb') as stream:
             stream.write(data)
-        os.chmod(temporary, 0o644)
+            stream.flush()
+            os.fchmod(stream.fileno(), 0o644)
+            os.fsync(stream.fileno())
         os.replace(temporary, path)
     except BaseException:
         with contextlib.suppress(OSError):
             os.remove(temporary)
         raise
+    # The new file is in place. Failing to flush the folder must not look like a failed
+    # write: a caller would then undo things that the file already refers to.
+    with contextlib.suppress(OSError):
+        directory = os.open(folder, os.O_RDONLY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
 
 
 @contextlib.contextmanager
@@ -255,17 +268,24 @@ def add(data_dir, source, source_name='', chosen=None, album=''):
     album = album_name(album)
     with _locked(data_dir) as (book, save):
         entries = book['places']
-        for entry in entries:
-            if (name in (entry.get('photos') or ()) and _album(entry) == album
-                    and _is_plain_file(os.path.join(data_dir, 'photos', name))):
-                reply.update(duplicate=True, place=_summary(entry))
-                return reply
-        picture = center_crop_square(ImageOps.exif_transpose(image).convert('RGB'))
+        stored = os.path.join(data_dir, 'photos', name)
+        known = next((e for e in entries
+                      if name in (e.get('photos') or ()) and _album(e) == album), None)
+        if known is not None and _is_plain_file(stored):
+            reply.update(duplicate=True, place=_summary(known))
+            return reply
+        used_before = {p for e in entries for p in e.get('photos') or ()}
+        picture = upright_square(image, SIZE)
         small = picture.resize((SIZE, SIZE), Image.LANCZOS)
         # Rebuilt from the pixels alone: no colour profile or other metadata comes along.
         encoded = io.BytesIO()
         Image.frombytes('RGB', small.size, small.tobytes()).save(encoded, format='PNG', optimize=True)
-        _write_file(os.path.join(data_dir, 'photos', name), encoded.getvalue())
+        _write_file(stored, encoded.getvalue())
+        if known is not None:
+            # Its picture had gone missing. Only that is put back: the place keeps any
+            # edits made since, wherever this upload would have put it.
+            reply.update(duplicate=True, restored=True, place=_summary(known))
+            return reply
 
         if chosen:  # a town centre: join only other unnamed uploads from that town
             matches = [e for e in entries if e.get('source') == 'upload' and not e.get('name')
@@ -278,7 +298,7 @@ def add(data_dir, source, source_name='', chosen=None, album=''):
             entry = matches[0]
             _touched(entry)
             # Newest first: the screensaver shows only the first few.
-            entry['photos'] = [name] + list(entry.get('photos') or ())
+            entry['photos'] = [name] + [p for p in entry.get('photos') or () if p != name]
         else:
             entry = dict(where, name='', lat=round(position[0], 5), lng=round(position[1], 5),
                          photos=[name], source='upload', album=album)
@@ -287,7 +307,13 @@ def add(data_dir, source, source_name='', chosen=None, album=''):
         if dates:
             entry['date'], entry['dates'] = dates[0], dates
         entry['added'] = int(time.time())
-        save()
+        try:
+            save()
+        except BaseException:
+            if name not in used_before:  # nothing in the book points at the new picture
+                with contextlib.suppress(OSError):
+                    os.remove(os.path.join(data_dir, 'photos', name))
+            raise
         reply['place'] = _summary(entry)
     return reply
 
@@ -338,7 +364,9 @@ def update(data_dir, wanted, changes):
                 raise BookError('write the date as YYYY-MM-DD or YYYY-MM')
             current = _dates(entry)
             if date != (current[0] if current else ''):
-                entry['date'], entry['dates'] = date, [date] if date else []
+                # Only the first visit is edited; the other visit dates stay.
+                dates = sorted(set(([date] if date else []) + current[1:]))
+                entry['date'], entry['dates'] = (dates[0] if dates else ''), dates
         if changes.get('lat') is not None:
             position = _position(changes)
             if not position or not (-90 <= position[0] <= 90 and -180 <= position[1] <= 180):
@@ -406,6 +434,7 @@ def main():
     parser.add_argument('command', choices=('check', 'add', 'list', 'cities', 'update', 'delete', 'show'))
     parser.add_argument('photo', nargs='?')
     args = parser.parse_args()
+    limit_memory()
     if args.command == 'check':
         if not args.photo:
             parser.error('check needs a photo file')

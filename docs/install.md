@@ -133,6 +133,7 @@ message. Change **Photo Manager Port** to an unused port from `1024` to
 ## Uninstall
 
 Uninstall removes the service, sudoers entry, runtime PWM status, the exact plugin-owned
-module rule, and its marked boot block. Modified rules and unrelated boot settings are
+module rule, its marked boot block, and the Debian backports source it added (unless that file
+has been changed since). Modified rules and unrelated boot settings are
 preserved. User config/photos remain under `/data`. Reboot after uninstall to apply
 audio changes. Older boot edits/backups remain; see Boot Configuration above.

@@ -15,7 +15,8 @@ below. End-to-end Bookworm testing (M4) is complete._
 
 ## M2 — Code Audit
 
-_All source files reviewed for clarity, correctness, and dead code._
+_Completed before the plugin store submission (0.4 series). Code added since, such as the
+Globe screensaver, radio display and scrolling info, has had its own reviews._
 
 - [x] `vinyltron.py` — orchestrator logic, state machine, SIGHUP handling
 - [x] `display.py` — image pipeline, gamma, overlays, schedule
@@ -32,7 +33,7 @@ _All source files reviewed for clarity, correctness, and dead code._
 _End-to-end verified on Volumio 3 / Buster hardware and Volumio 4 / Bookworm._
 
 - [x] Install from zip on a fresh Volumio Bookworm install
-- [x] All four UI settings sections save and round-trip correctly to `config.toml`
+- [x] The UI settings sections save and round-trip correctly to `config.toml`
 - [x] Service lifecycle: start, stop, reload (SIGHUP), restart all behave correctly
 - [x] Photo manager: upload, preview, select, delete, random mode
 - [x] Uninstall cleans up cleanly; reinstall works from scratch
@@ -76,6 +77,63 @@ _Goal: get the plugin live in the Volumio beta channel._
 - [x] PR opened; submission checklist completed
 - [x] Respond to Volumio team review feedback
 - [x] Plugin live in beta channel
+
+---
+
+## Future — Photo Manager Hardening
+
+_For now the home network is trusted: the Photo Manager has no password and listens on every
+network interface of the Pi._
+
+- [ ] Optional password for the Photo Manager, and a setting to turn it off or limit it to the
+      local network
+- [ ] Keep every photo that the current book or its backup refers to, so that restoring
+      `places.json.bak` also restores the pictures
+- [ ] Roll back to the previous version when an update fails part-way
+- [ ] Move the root-owned PWM setup state out of the folder that the `volumio` user owns
+
+---
+
+## Known Limitations
+
+_Accepted for 0.5.0; none has been seen to cause a problem in normal use._
+
+- A slow album-art fetch can, rarely, show the previous track's art, and a reload applies new
+  settings piece by piece rather than all at once
+- After a clean Volumio disconnect the display keeps its last picture until the reconnect
+- The Globe loads map tiles on a background thread; a slow card can show detail late
+- Editing photos in a long batch can reload the daemon more than once
+- Radio: no format label for a station without artwork, no retry of failed artwork, and
+  scrolling text can cover the Globe's place name
+- The photo book has no format version and its entries no permanent ids; the plugin reads
+  `config.toml` with patterns, not a TOML parser
+- Some code is repeated between the daemon, the helpers and the simulator
+- Old private network addresses remain in the project's history, which was deliberately kept
+
+---
+
+## Future — Display Backend Interface
+
+_Vinyltron reaches the panel through one library, `rgbmatrix` (GPL-2.0), used only in
+`display.py`. Putting a small interface between the two lets the panel driver be replaced, for
+example in a closed-source product, without touching the rest of the code._
+
+The part of the library that Vinyltron uses is small:
+
+- create the matrix from options (size, chain, hardware mapping, PWM bits, refresh limit, slowdown)
+- make an off-screen frame, draw a 64x64 image into it, and swap it in on the next vertical sync
+- set brightness, and clear
+
+- [ ] Define a `Panel` interface with those calls (`show(image)`, `set_brightness(value)`,
+      `clear()`, `close()`) and a simulator/test implementation that needs no hardware
+- [ ] Move all `rgbmatrix` code behind it as the default backend; no behaviour change
+- [ ] Settle which hardware options are common to every backend and which belong to one
+- [ ] A second backend, only when a use needs one: a licensed or permissively licensed driver, or
+      an own implementation (note: HUB75 has no formal standard. It is a convention for
+      shift-register panels, and a driver has to meet the timing of the panel's driver chips on
+      its own. The Pi's PWM/DMA hardware, bit-plane timing and chip start-up sequences are the
+      hard part, not the interface.)
+- [ ] Review the licensing of the whole package before any closed-source use
 
 ---
 

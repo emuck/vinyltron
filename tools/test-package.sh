@@ -1,21 +1,32 @@
 #!/bin/bash
-# The plugin zip must hold only what git tracks. Plants private-looking files in the
-# working copy, builds, and fails if any of them is in the zip.
+# The plugin zip must hold only what git tracks. Works on a throwaway copy of the tracked
+# files, plants private-looking files in it, builds, and fails if any of them is in the zip.
+# Nothing in the real working copy is touched.
 set -e
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-cd "$ROOT_DIR"
-PLANTED=(places.json places.json.bak places.json.part leak-sentinel.txt photos/up-sentinel.png
-         plugin/places.json plugin/leak-sentinel.txt tools/matrix-build/leak-sentinel.txt)
-cleanup() { for f in "${PLANTED[@]}"; do rm -f "$f"; done; rmdir photos 2>/dev/null || true; }
-trap cleanup EXIT
-mkdir -p photos
-for f in "${PLANTED[@]}"; do : > "$f"; done
-./tools/build-volumio-plugin.sh >/dev/null 2>&1
-LISTING="$(unzip -Z1 dist/vinyltron.zip)"
-if echo "$LISTING" | grep -E 'places\.json|sentinel'; then
-  echo "FAIL: untracked files are in the zip"; exit 1
+COPY="$(mktemp -d)"
+trap 'rm -rf "$COPY"' EXIT
+
+git -C "$ROOT_DIR" ls-files -z | while IFS= read -r -d '' f; do
+  [ -e "$ROOT_DIR/$f" ] && printf '%s\0' "$f"
+done | rsync -a --from0 --files-from=- "$ROOT_DIR"/ "$COPY"/
+git -C "$COPY" init -q
+git -C "$COPY" add -A
+
+mkdir -p "$COPY/photos"
+for f in places.json places.json.bak places.json.part leak-sentinel.txt photos/up-sentinel.png \
+         plugin/places.json plugin/leak-sentinel.txt tools/matrix-build/leak-sentinel.txt; do
+  : > "$COPY/$f"
+done
+
+"$COPY/tools/build-volumio-plugin.sh" >/dev/null 2>&1
+LISTING="$(unzip -Z1 "$COPY/dist/vinyltron.zip")"
+if echo "$LISTING" | grep -E 'places\.json|sentinel|\.github|\.nojekyll|^vinyltron/index\.html'; then
+  echo "FAIL: untracked or non-runtime files are in the zip"; exit 1
 fi
-for needed in photo_book.py places.py globe.py index.js photo-manager.html assets/globe/gazetteer.json; do
+for needed in photo_book.py places.py globe.py index.js photo-manager.html assets/globe/gazetteer.json \
+              THIRD-PARTY-NOTICES.md vinyltron/LICENSE Spleen-BSD-2-Clause.txt Tiny5-OFL.txt GPL-2.0.txt \
+              prebuilt/rgbmatrix/core.cpython-311; do
   echo "$LISTING" | grep -q "$needed" || { echo "FAIL: $needed is missing from the zip"; exit 1; }
 done
 echo "package ok: $(echo "$LISTING" | wc -l | tr -d ' ') files, no untracked files"

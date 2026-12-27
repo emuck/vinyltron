@@ -28,7 +28,7 @@ class VolumioClient:
         @self._sio.on('pushState')
         def on_push(data):
             # Submit to worker thread — never block the sio event loop (heartbeats must flow)
-            self._executor.submit(self._on_state, self._normalize(data))
+            self._deliver(data)
 
         @self._sio.on('connect')
         def on_connect():
@@ -44,6 +44,10 @@ class VolumioClient:
         if albumart and albumart.startswith('/'):
             state['albumart'] = self._url + albumart
         return state
+
+    def _deliver(self, state: Dict):
+        if not self._stop.is_set():
+            self._executor.submit(self._on_state, self._normalize(state))
 
     def _run(self):
         delay = self.RECONNECT_BASE
@@ -72,7 +76,7 @@ class VolumioClient:
         try:
             r = requests.get(f"{self._url}/api/v1/getstate", timeout=5)
             if r.ok:
-                self._executor.submit(self._on_state, self._normalize(r.json()))
+                self._deliver(r.json())
         except Exception as e:
             log.debug("REST fallback failed: %s", e)
 
@@ -94,4 +98,6 @@ class VolumioClient:
             pass
         if self._thread:
             self._thread.join(timeout=5)
-        self._executor.shutdown(wait=False)
+        # Drop states still queued and let one in hand finish, so that nothing is drawn
+        # after the daemon has cleared the panel.
+        self._executor.shutdown(wait=True, cancel_futures=True)

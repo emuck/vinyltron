@@ -38,13 +38,25 @@ fi
 
 echo "Vinyltron hardware PWM reserves the onboard/HDMI audio driver. USB/I2S audio remains supported."
 echo "The selected audio output will be checked before any PWM boot settings are changed."
+# A failed install removes the plugin (see exit_cleanup), so an update with no network must not
+# fail when what it needs is already on the player: only a missing dependency is fatal.
+python_deps_present() {
+    python3 -c "import PIL; raise SystemExit(int(PIL.__version__.split('.')[0]) >= 10)" >/dev/null 2>&1 \
+        && command -v pip3 >/dev/null 2>&1
+}
+
 echo "Installing dependencies..."
-apt-get update
+if ! apt-get update; then
+    echo "WARNING: apt-get update failed (no network?). Continuing with the packages already installed."
+fi
 # python3-pil installs Pillow from the Bookworm package (prebuilt, no compilation).
 if ! apt-get install -y python3-pip python3-pil; then
     echo "Retrying with --force-overwrite (known libpython3-stdlib conflict on fresh Bookworm images)..."
-    apt-get install -y -f -o Dpkg::Options::='--force-overwrite'
-    apt-get install -y python3-pip python3-pil
+    apt-get install -y -f -o Dpkg::Options::='--force-overwrite' || true
+    if ! apt-get install -y python3-pip python3-pil; then
+        python_deps_present || { echo "ERROR: could not install python3-pip and python3-pil."; exit 1; }
+        echo "WARNING: could not update python3-pip and python3-pil; using the installed versions."
+    fi
 fi
 
 
@@ -53,18 +65,18 @@ echo "Installing libheif from bookworm-backports (for HEIC/HEIF photo uploads)..
 # images, so this needs no keyring setup. Default backports priority (100) means this
 # doesn't affect any other package's install/upgrade candidate.
 if [ ! -f "$BACKPORTS_LIST" ]; then
-    echo "deb http://deb.debian.org/debian bookworm-backports main" > "$BACKPORTS_LIST"
+    # uninstall.sh removes this file only while it still holds exactly these two lines
+    printf '%s\n' "# added by Vinyltron" \
+        "deb http://deb.debian.org/debian bookworm-backports main" > "$BACKPORTS_LIST"
 fi
-if apt-get update; then
-    if ! apt-get install -y -t bookworm-backports libheif-examples; then
-        echo "WARNING: failed to install libheif-examples from bookworm-backports."
+if ! { apt-get update && apt-get install -y -t bookworm-backports libheif-examples; }; then
+    echo "WARNING: failed to install libheif-examples from bookworm-backports."
+    if command -v heif-convert >/dev/null 2>&1; then
+        echo "Keeping the HEIC converter already installed."
+    else
         echo "Vinyltron will still install, but HEIC/HEIF photo uploads will show"
         echo "'Could not convert image' until this is resolved."
     fi
-else
-    echo "WARNING: failed to install libheif-examples from bookworm-backports."
-    echo "Vinyltron will still install, but HEIC/HEIF photo uploads will show"
-    echo "'Could not convert image' until this is resolved."
 fi
 
 echo "Creating idle image folder..."
@@ -89,7 +101,11 @@ echo "Installing Python dependencies..."
 # --break-system-packages required on Python 3.11+ (PEP 668 / Bookworm).
 PIP_FLAGS=""
 python3 -c "import sys; exit(0 if sys.version_info >= (3, 11) else 1)" 2>/dev/null && PIP_FLAGS="--break-system-packages"
-pip3 install $PIP_FLAGS "requests>=2.21,<3" "toml>=0.10,<1" "python-socketio[client]==4.6.1"
+if ! pip3 install $PIP_FLAGS "requests>=2.21,<3" "toml>=0.10,<1" "python-socketio[client]==4.6.1"; then
+    python3 -c "import requests, toml, socketio; raise SystemExit(not socketio.__version__.startswith('4.'))" >/dev/null 2>&1 \
+        || { echo "ERROR: could not install the Python packages Vinyltron needs."; exit 1; }
+    echo "WARNING: pip could not update the Python packages (no network?); using the installed versions."
+fi
 
 # Install and enable systemd service
 echo "Installing systemd service..."

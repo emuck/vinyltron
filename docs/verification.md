@@ -1,8 +1,8 @@
 # Verification Results
 
-Vinyltron hardware and functional testing has been completed on real Raspberry Pi and
-Volumio hardware. This document records what was verified; it is not a request to rerun
-hardware tests.
+This document records what has been verified on real Raspberry Pi and Volumio hardware. A
+checked box was tested; an empty box has not been. Hardware testing of the 0.4 series is
+complete. Items added in 0.5.0 are listed with their own status below.
 
 ## Platforms
 
@@ -12,6 +12,8 @@ hardware tests.
 - Legacy Volumio 3 / Buster (historical development baseline; not a supported target)
 
 ## Completed Acceptance Coverage
+
+The service, update and uninstall items were checked with 0.4-series builds.
 
 - [x] Install from release-style plugin zip
 - [x] Update from an existing plugin install
@@ -28,7 +30,14 @@ hardware tests.
 - [x] Bulk idle-photo conversion workflow
 - [x] Globe screensaver: city tour and photo book tour on a Pi 3B panel
 - [x] Globe photo book on a Pi 3B: HEIC date and location read, list, town search and thumbnails
-- [ ] Globe photo book from a phone: upload, album choice, edit and delete on the player
+- [x] Globe photo book from a phone: upload and album choice
+- [ ] Globe photo book from a phone: edit and delete on the player
+- [x] Upload limits on a Pi 3B: six 48-megapixel JPEGs at once (four converted in turn, two turned
+      away, nothing left in `/tmp`); 12- and 24-megapixel HEIC accepted, 48-megapixel HEIC refused
+- [ ] Scrolling info on the panel with web radio and with ordinary playback
+- [ ] FM and HD radio display on a Pi with the radio plugin and an SDR dongle
+- [ ] PWM Status field in Volumio's settings page reads "Hardware PWM active" (the status file is now readable by Volumio; the page itself has not been re-checked)
+- [ ] Installing the 0.5.0 release zip on a fresh Volumio (an upgrade from the previous build has been tested)
 - [x] Progress strip overlay
 - [x] Format overlay with Tom Thumb, Tiny5, and Spleen font choices
 - [x] Plugin settings save and round-trip behavior

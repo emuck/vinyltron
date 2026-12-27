@@ -25,6 +25,7 @@ BAND_HEIGHT = 8
 PICK_MODES = ('even', 'on_this_day', 'recent')
 DEFAULT_ALBUM = 'My Photos'  # for places that name none
 RECENT_PLACES = 30  # size of the pool for pick_mode = recent
+VISIT_MEMORY = 20   # visits remembered, so that the next one is a different place
 CLUSTER_RADIUS = 160.0  # below this globe radius, nearby places share a dot
 
 
@@ -211,6 +212,8 @@ class Picker:
         self.home = _country_key(str(home_country))
         self.home_share = min(1.0, max(0.0, float(home_share)))
         self.mode = mode if mode in PICK_MODES else 'even'
+        # Recent mode walks its whole pool before any place comes round again.
+        self.memory = max(VISIT_MEMORY, RECENT_PLACES) if self.mode == 'recent' else VISIT_MEMORY
         self.random = rng
         self.codes = country_codes(countries or {})
         self.today = today

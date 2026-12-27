@@ -1,6 +1,6 @@
 # Vinyltron
 
-**[vinyltron.github.io](https://emuck.github.io/vinyltron/)** · Album art on a 64x64 HUB75E RGB LED matrix, driven by Volumio.
+**[Project page](https://emuck.github.io/vinyltron/)** · Album art on a 64x64 HUB75E RGB LED matrix, driven by Volumio.
 
 Vinyltron turns a Raspberry Pi running Volumio and a small RGB matrix into a physical
 music display for the room. It shows the current album art while music is playing, then
@@ -14,19 +14,21 @@ the companion daemon handle the matrix.
 ## Why Vinyltron?
 
 Right now, Vinyltron follows Volumio: when Volumio knows what is playing, the matrix shows
-the artwork. The longer-term dream is broader than that. The name points at the turntable
+the artwork. The longer-term plan is broader than that. The name points at the turntable
 version of the idea: listen to records through a microphone, identify the track with a
 Shazam-like service, fetch the album art, and put that artwork on the matrix too.
 
-That part is still a carrot, not a shipped feature. The current plugin is the Volumio-first
+That part is planned and not built yet. The current plugin is the Volumio-first
 foundation for it.
 
 ## Features
 
 - Live Volumio album art from `pushState`, resized and cropped for a 64x64 matrix, with an optional timed return to the selected idle display
-- Pause, stop, track-change, reboot, and reconnect handling without flashing stale art
+- Pause, stop, track-change, reboot, and reconnect handling that avoids flashing stale art
 - Optional progress strip with configurable height and RGB colors
 - Optional compact format overlay for bitrate, sample rate, lossless, and DSD labels
+- FM, HD and DAB radio from the Volumio radio plugin, with its own format label, and an optional
+  [scrolling title, artist and album line](docs/radio-and-scrolling.md)
 - Idle modes: built-in image, selected folder image, random photo rotation, animated
   screensavers, or a weather display
 - Nine screensavers, including Globe, Gravity Ballet, Rain on Glass, and image-scanning Radar
@@ -100,7 +102,7 @@ The photo manager is available from a browser on the same network:
 http://volumio.local:3018/photos
 ```
 
-The default port is `3018`. If that conflicts with another service on the Pi, change
+(Use your player's address if `volumio.local` does not resolve.) The default port is `3018`. If that conflicts with another service on the Pi, change
 **Photo Manager Port** in the plugin's **Idle Image** settings and save. The photo manager
 restarts on the new port immediately.
 
@@ -118,6 +120,7 @@ For users:
 - [Install guide](docs/install.md)
 - [Hardware setup](docs/hardware.md)
 - [Screensavers](docs/screensavers.md)
+- [Radio and scrolling info](docs/radio-and-scrolling.md)
 - [Mixed Rotation](docs/mixed-rotation.md)
 - [Current Weather](docs/weather.md)
 - [Troubleshooting](docs/troubleshooting.md)
@@ -133,3 +136,9 @@ For maintainers:
 
 - [Release process](docs/release.md)
 - [Roadmap](docs/roadmap.md)
+
+## License
+
+Vinyltron is released under the [MIT license](LICENSE). The plugin package also contains the
+GPL-2.0 `rpi-rgb-led-matrix` bindings and other third-party material; see
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for what and under which terms.

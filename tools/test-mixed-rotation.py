@@ -142,6 +142,88 @@ class RotationTests(unittest.TestCase):
         self.app._on_state({'status': 'pause', 'albumart': 'cover'})
         self.assertEqual(self.app._mixed_active, 'default')
 
+    def test_signal_handlers_only_raise_flags(self):
+        # A signal can arrive while the main thread holds the display lock; a handler that
+        # took the same lock would wait for itself forever.
+        with self.app._overlay_lock:
+            self.app._request_reload()
+            self.assertTrue(self.app._reload_requested)
+            self.app._request_shutdown()
+            self.assertFalse(self.app._running)
+
+    def test_a_failing_screensaver_frame_does_not_freeze_the_panel(self):
+        engine = MagicMock()
+        engine.frame.side_effect = RuntimeError('broken frame')
+        self.app._screensaver = engine
+        self.app._screensaver_enabled = lambda: True
+        self.app._fallback_visible = True
+        self.timer.reset_mock()
+        self.app._show_screensaver_frame_from_timer(self.app._screensaver_timer_id, 'stop')
+        self.assertIsNone(self.app._screensaver)  # started afresh at the next frame
+        self.assertEqual(self.timer.call_args.args[0], 5.0)  # and a next frame is on the way
+
+    def test_a_failing_first_frame_keeps_its_timers(self):
+        engine = MagicMock()
+        engine.frame.side_effect = RuntimeError('broken frame')
+        self.app._new_screensaver = lambda: engine
+        self.app._screensaver = None
+        self.timer.reset_mock()
+        self.app._start_screensaver_locked('stop')  # must not raise
+        self.assertIsNone(self.app._screensaver)
+        self.assertIn(5.0, [c.args[0] for c in self.timer.call_args_list])
+
+    def test_a_late_state_after_shutdown_began_draws_nothing(self):
+        self.app._request_shutdown()
+        self.app._display = MagicMock()
+        self.timer.reset_mock()
+        self.app._on_state({'status': 'stop'})
+        self.assertEqual(self.app._display.mock_calls, [])
+        self.timer.assert_not_called()
+
+    def show_badge_over_art(self):
+        """A badge is up over artwork, on a display that remembers what text it carries."""
+        text, frames = {'now': None}, []
+        display = self.app._display
+        display.show_text.side_effect = lambda label, color: text.update(now=label)
+        display.clear_badge.side_effect = lambda: text.update(now=None)
+        display.show_screensaver_frame.side_effect = lambda frame: frames.append(text['now'])
+        self.app._cfg['fallback']['mode'] = 'screensaver'
+        self.app._cfg['overlays']['format_badge'] = True
+        self.app._cfg['overlays']['badge_duration'] = 10
+        self.app._fetch_albumart = lambda url: MagicMock()
+        state = {'status': 'play', 'albumart': 'cover', 'artist': 'A', 'album': 'B',
+                 'title': 'one', 'uri': 'one', 'trackType': 'flac'}
+        with patch.object(daemon.threading, 'Thread') as thread:
+            self.app._on_state(state)
+            self.app._load_track_image(*thread.call_args.kwargs['args'])
+        self.assertIsNotNone(text['now'])
+        return state, text, frames
+
+    def stop_and_draw_the_screensaver(self, state):
+        self.app._on_state(dict(state, status='stop'))
+        self.app._show_fallback_from_timer(self.app._fallback_timer_id, 'stop')
+
+    def test_stopping_before_the_badge_expires_leaves_no_text_on_the_screensaver(self):
+        state, _, frames = self.show_badge_over_art()
+        self.stop_and_draw_the_screensaver(state)
+        self.assertEqual(frames, [None])
+
+    def test_unavailable_art_leaves_no_old_badge_behind(self):
+        state, text, frames = self.show_badge_over_art()
+        self.app._cfg['overlays']['format_badge'] = False  # nothing new is to be shown
+        self.app._fetch_albumart = lambda url: None
+        state = dict(state, title='two', uri='two', albumart='missing')
+        with patch.object(daemon.threading, 'Thread') as thread:
+            self.app._on_state(state)
+            self.app._load_track_image(*thread.call_args.kwargs['args'])
+        self.assertEqual(frames, [None])
+
+    def test_next_track_of_the_same_album_does_not_strand_the_badge(self):
+        state, text, frames = self.show_badge_over_art()
+        with patch.object(daemon.threading, 'Thread'):
+            self.app._on_state(dict(state, title='two', uri='two'))
+        self.assertIsNone(text['now'])  # its timer is cancelled, so it must go now
+
     def test_reload_invalidates_old_slot(self):
         self.app._start_idle_locked('stop')
         timer_id = self.app._mixed_timer_id

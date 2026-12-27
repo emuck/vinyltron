@@ -1,0 +1,51 @@
+# Radio and Scrolling Info
+
+Vinyltron understands the FM, HD and DAB radio plugin for Volumio (`rtlsdr_radio`), and can
+scroll the title, artist and album across the panel while something plays.
+
+## FM, HD and DAB radio
+
+When the radio plugin is playing, Vinyltron shows the station the way it shows any other
+source, with three differences:
+
+- **Format label.** If the format overlay is on, it names the kind of radio instead of a
+  bitrate: `FM`, `FM ST` (stereo), `HD`, `HD1`–`HD4` (the HD programme), `DAB` or `RADIO`. It
+  is drawn in orange. Stereo and the HD programme come from the text the radio plugin sends;
+  nothing is guessed from the audio format, which the plugin always outputs as 48 kHz / 16 bit.
+- **No picture, no stale picture.** The radio plugin sends a generic drawing when a station has
+  no artwork of its own. Vinyltron ignores those drawings and shows your idle display instead,
+  so the artwork of the last song never stays up under a station.
+- **Text changes don't redraw the display.** Some FM stations rewrite their text every few
+  seconds. Only a new station, a new picture or retuning counts as a new display. Retuning to a
+  station you already heard counts as new.
+
+Nothing needs to be configured for radio; it works as soon as the radio plugin plays.
+
+Two limits: a station with no artwork of its own gets no format label, and artwork that fails to
+load is not tried again until the station changes.
+
+## Scrolling info
+
+A line of title, artist and album can pass across the bottom of the panel on a black strip, in
+the format font. It is off by default. Open the plugin settings and find **Scrolling Info**.
+
+| Setting | What it does |
+|---|---|
+| Scrolling Info | `Off`, `Web Radio Only`, `All Radio (Web, FM, HD)` (which includes DAB) or `All Playback`. |
+| Keep Scrolling After Artwork | Off: no new pass starts once the idle display is showing (one already under way finishes), so a station with no picture never scrolls. On: keep scrolling over the idle display too. |
+| Text Color | White, amber, green or cyan. |
+| Distance From Bottom | Pixels between the strip and the bottom edge, or the progress bar if one is showing. 0–56, default 2. |
+| Pause Between Passes | Seconds of rest after the text has gone by. 0 repeats without a break. Default 20. |
+| Scroll Speed | Slow (12 pixels a second), medium (20) or fast (32). |
+
+The line reads `Title / Artist / Album`, leaving out blanks and repeats (and the radio plugin's
+"FM Radio" / "HD Radio" filler). A new song starts scrolling at once. Radio text that changes
+under the same station waits for the pass under way, then restarts after a short rest.
+Accents are removed, because the small fonts have none, and any character the chosen font cannot
+draw is dropped. Capitals-only fonts show capitals.
+
+Over the Globe screensaver the strip can cover the place name.
+
+The same settings live in the `[overlays]` section of `config.toml` as `scroll_info`,
+`scroll_after_art`, `scroll_color`, `scroll_offset`, `scroll_pause_seconds` and `scroll_speed`.
+See the [engineering spec](engineering-spec.md) for the file format.

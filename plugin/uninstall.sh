@@ -10,6 +10,17 @@ python3 "$PLUGIN_DIR/vinyltron/pwm_setup.py" remove || echo "WARNING: PWM cleanu
 rm -f /run/vinyltron/pwm.json
 rm -f /etc/systemd/system/vinyltron.service
 rm -f /etc/sudoers.d/vinyltron
+# The extra package source the installer added for HEIC support (the package itself stays).
+# A file that someone else wrote or has changed since is left alone.
+BACKPORTS_LIST=/etc/apt/sources.list.d/vinyltron-backports.list
+BACKPORTS_LINE="deb http://deb.debian.org/debian bookworm-backports main"
+if [ -f "$BACKPORTS_LIST" ]; then
+    CONTENT="$(cat "$BACKPORTS_LIST")"
+    if [ "$CONTENT" = "$BACKPORTS_LINE" ] || [ "$CONTENT" = "# added by Vinyltron
+$BACKPORTS_LINE" ]; then
+        rm -f "$BACKPORTS_LIST"
+    fi
+fi
 systemctl daemon-reload
 
 echo "pluginuninstallend"

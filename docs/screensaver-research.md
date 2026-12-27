@@ -1,11 +1,12 @@
 # Screensaver Research
 
-Status: Brian's Brain MVP implemented on `feature/screensaver-research`.
+Status: historical design notes. Nine engines now ship (see [screensavers.md](screensavers.md)); this
+file records how the idea started, and some of what follows has since been built.
 
 For user-facing behavior, see [screensavers.md](screensavers.md). For the browser preview
 tool, see [matrix-simulator.md](matrix-simulator.md).
 
-Vinyltron's current fallback modes are static-image based: built-in image, selected folder
+When this was written, Vinyltron's fallback modes were static-image based: built-in image, selected folder
 image, and random folder image. A screensaver mode would make fallback display active
 without changing the core Volumio album-art behavior.
 
@@ -112,7 +113,7 @@ palette = "cyan_amber"
 fps = 6
 reset_seconds = 300
 density = 0.22
-ant_count = 4
+ant_count = 4  # as researched; the packaged default is 3
 steps_per_frame = 96
 points_per_frame = 320
 fade = 12

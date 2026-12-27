@@ -60,7 +60,7 @@
                     "element": "switch",
                     "label": "Volumio Artwork",
                     "value": true,
-                    "doc": "Show Volumio album art while music is playing. Turn off to keep the idle image or random photo folder on screen."
+                    "doc": "Show Volumio album art while music is playing. Turn off to keep your idle mode on screen instead."
                 },
                 {
                     "id": "progress_bar_height",
@@ -109,7 +109,7 @@
                     "element": "input",
                     "label": "Format Duration (seconds)",
                     "value": "10",
-                    "doc": "How long the format badge stays visible after a new track starts"
+                    "doc": "How long the format badge stays visible after a new album (or a radio station with artwork) starts"
                 },
                 {
                     "id": "album_art_duration",
@@ -193,7 +193,7 @@
                     "element": "input",
                     "label": "Photo Manager",
                     "value": "http://volumio.local:3018/photos",
-                    "doc": "Open this URL in a browser on the same network to add, select, or delete idle photos."
+                    "doc": "Open this URL in a browser on the same network to add, select, or delete idle photos, or to build the Globe photo book."
                 },
                 {
                     "id": "photo_manager_port",
@@ -269,7 +269,7 @@
                         {"value": "6",  "label": "Medium"},
                         {"value": "10", "label": "Fast"}
                     ],
-                    "doc": "Animation speed for the selected screensaver."
+                    "doc": "Animation speed for the selected screensaver. The Globe has its own speed, set in config.toml."
                 },
                 {
                     "id": "screensaver_reset_seconds",
@@ -367,7 +367,7 @@
                     "element": "switch",
                     "label": "Display On",
                     "value": true,
-                    "doc": "Blank the panel without stopping the service. Art resumes instantly when re-enabled."
+                    "doc": "Blank the panel without stopping the service. The current art returns when re-enabled."
                 },
                 {
                     "id": "schedule_enabled",
@@ -560,7 +560,7 @@
                     "element": "switch",
                     "label": "Keep Scrolling After Artwork",
                     "value": false,
-                    "doc": "Keep scrolling after the artwork gives way to the idle display. Off: scroll only while artwork is showing, so not at all for a station without a picture."
+                    "doc": "Keep scrolling after the artwork gives way to the idle display. Off: no new pass starts over the idle display, so a station without a picture never scrolls."
                 },
                 {
                     "id": "scroll_color",
@@ -580,7 +580,7 @@
                     "element": "input",
                     "label": "Distance From Bottom (pixels)",
                     "value": "2",
-                    "doc": "Space below the text strip, measured from the bottom edge or the progress bar. Valid range: 0-56."
+                    "doc": "Space below the text strip, measured from the bottom edge or the progress bar. Valid range: 0-56. A larger value than the panel has room for is cut to fit."
                 },
                 {
                     "id": "scroll_pause_seconds",

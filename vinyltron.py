@@ -164,9 +164,12 @@ class Vinyltron:
         write_pwm_status('waiting', 'Display not initialized yet (schedule off or waiting for Volumio)')
         log.info("Vinyltron version %s", self._version)
         self._log_runtime_config("startup")
-        signal.signal(signal.SIGTERM, self._shutdown)
-        signal.signal(signal.SIGINT, self._shutdown)
-        signal.signal(signal.SIGHUP, self._reload)
+        # The handlers only raise a flag. Taking locks here could wait for a lock that the
+        # interrupted main thread itself holds, and never return.
+        self._reload_requested = False
+        signal.signal(signal.SIGTERM, self._request_shutdown)
+        signal.signal(signal.SIGINT, self._request_shutdown)
+        signal.signal(signal.SIGHUP, self._request_reload)
 
     def _ensure_display(self) -> Display:
         if self._display is None:
@@ -187,6 +190,8 @@ class Vinyltron:
             self._display.clear_progress()
 
     def _on_state(self, state: Dict):
+        if not self._running:
+            return
         if self._radio_info(state) and RADIO_GENERIC_ART.search(str(state.get('albumart') or '')):
             # no picture of the station or song: the display's own idle setting is shown
             state = dict(state, albumart='')
@@ -278,7 +283,7 @@ class Vinyltron:
                 self._album_art_timed_out = False
             self._cancel_overlay_locked()
             self._cancel_progress_locked(clear_visible=album_changed)
-            if album_changed and self._badge_visible:
+            if self._badge_visible:  # its timer was just cancelled: take the text away too
                 self._clear_badge_if_initialized()
             self._badge_visible = False
 
@@ -326,7 +331,7 @@ class Vinyltron:
 
     def _load_track_image(self, seq: int, state: Dict, albumart: str, track_key: str, album_key: str, album_changed: bool):
         img = self._fetch_albumart(albumart)
-        if not self._display_on:
+        if not self._display_on or not self._running:
             return
         with self._state_lock:
             if seq != self._state_seq or track_key != self._pending_track_key:
@@ -359,6 +364,8 @@ class Vinyltron:
             with self._overlay_lock:
                 self._cancel_overlay_locked()
                 self._cancel_progress_locked(clear_visible=album_changed)
+                if self._badge_visible:
+                    self._clear_badge_if_initialized()
                 self._badge_visible = False
                 if self._mixed_enabled():
                     self._album_art_timed_out = True
@@ -587,8 +594,9 @@ class Vinyltron:
         radio = self._radio_info(state)
         if radio:
             # Radio text changes while a station plays (some FM stations run words through it
-            # every couple of seconds) and none of it is drawn: only the station and its
-            # picture make the display new. A retune to a station already heard is a new tune.
+            # every couple of seconds), and none of it should redraw the artwork: only the
+            # station and its picture make the display new. The scrolling line follows the text
+            # by itself. A retune to a station already heard is a new tune.
             parts = (
                 state.get('service') or '',
                 state.get('uri') or '',
@@ -1237,21 +1245,37 @@ class Vinyltron:
         self._fallback_visible = True
         self._schedule_weather_frame_locked(status)
 
+    def _draw_screensaver_frame_locked(self) -> Optional[float]:
+        """Draw the next frame, making the engine if there is none.
+
+        Returns None, or after a failure the seconds to wait before trying a fresh engine: a
+        broken frame must never leave the panel frozen or stop a rotation.
+        """
+        try:
+            if not self._screensaver:
+                self._screensaver = self._new_screensaver()
+            self._ensure_display().show_screensaver_frame(self._screensaver.frame())
+        except Exception:
+            log.exception("Screensaver frame failed; starting it again shortly")
+            self._screensaver = None
+            return 5.0
+        return None
+
     def _start_screensaver_locked(self, status: str):
         self._cancel_idle_rotation_locked()
         self._cancel_idle_start_locked()
         self._cancel_weather_locked()
-        if self._screensaver is None:
-            self._screensaver = self._new_screensaver()
+        starting = self._screensaver is None
+        retry_in = self._draw_screensaver_frame_locked()
+        if starting:
             log.info(
                 "Starting %s screensaver at %s FPS; reset interval=%ss",
                 self._screensaver_engine(),
                 self._screensaver_fps(),
                 self._screensaver_reset_seconds(),
             )
-        self._ensure_display().show_screensaver_frame(self._screensaver.frame())
         self._fallback_visible = True
-        self._schedule_screensaver_frame_locked(status)
+        self._schedule_screensaver_frame_locked(status, retry_in)
         self._schedule_screensaver_reset_locked(status)
 
     def _show_startup_idle_placeholder_locked(self, status: str):
@@ -1283,13 +1307,15 @@ class Vinyltron:
         self._idle_start_timer.daemon = True
         self._idle_start_timer.start()
 
-    def _schedule_screensaver_frame_locked(self, status: str):
-        if self._screensaver_timer or not self._screensaver:
+    def _schedule_screensaver_frame_locked(self, status: str, delay: Optional[float] = None):
+        if self._screensaver_timer or (not self._screensaver and delay is None):
             return
         self._screensaver_timer_id += 1
         timer_id = self._screensaver_timer_id
         seconds = 1.0 / self._screensaver_fps()
-        if getattr(self._screensaver, 'preferred_fps', None) is not None:
+        if delay is not None:
+            seconds = delay
+        elif getattr(self._screensaver, 'preferred_fps', None) is not None:
             # Render time comes out of the delay so the engine reaches its rate.
             seconds = max(0.01, seconds - self._screensaver.last_frame_seconds)
         self._screensaver_timer = threading.Timer(
@@ -1379,11 +1405,11 @@ class Vinyltron:
             if not self._display_on or not self._fallback_visible or not self._screensaver_enabled():
                 self._cancel_screensaver_locked()
                 return
-            if not self._screensaver:
-                self._screensaver = self._new_screensaver()
+            starting = not self._screensaver
+            retry_in = self._draw_screensaver_frame_locked()
+            if starting:
                 self._schedule_screensaver_reset_locked(status)
-            self._ensure_display().show_screensaver_frame(self._screensaver.frame())
-            self._schedule_screensaver_frame_locked(status)
+            self._schedule_screensaver_frame_locked(status, retry_in)
 
     def _show_weather_frame_from_timer(self, timer_id: int, status: str):
         with self._overlay_lock:
@@ -1407,9 +1433,8 @@ class Vinyltron:
                 self._cancel_screensaver_locked()
                 return
             log.info("Resetting %s screensaver state", self._screensaver_engine())
-            self._screensaver = self._new_screensaver()
-            self._ensure_display().show_screensaver_frame(self._screensaver.frame())
-            self._schedule_screensaver_frame_locked(status)
+            self._screensaver = None
+            self._schedule_screensaver_frame_locked(status, self._draw_screensaver_frame_locked())
             self._schedule_screensaver_reset_locked(status)
 
     def _rotate_idle_image_from_timer(self, timer_id: int, status: str):
@@ -1431,6 +1456,8 @@ class Vinyltron:
             self._fallback_timer = None
             self._cancel_overlay_locked()
             self._cancel_progress_locked()
+            if self._badge_visible:
+                self._clear_badge_if_initialized()
             self._badge_visible = False
             self._show_or_start_fallback_locked(status)
         with self._state_lock:
@@ -1706,9 +1733,20 @@ class Vinyltron:
             log.warning("Failed to fetch albumart from %s: %s", url, e)
             return None
 
-    def _shutdown(self, *_):
+    def _request_shutdown(self, *_):
+        self._running = False
+
+    def _request_reload(self, *_):
+        self._reload_requested = True
+
+    def _shutdown(self):
         log.info("Shutting down")
         self._running = False
+        # First stop new work: outdated artwork fetches, then the state feed.
+        with self._state_lock:
+            self._state_seq += 1
+            self._pending_track_key = None
+        self._client.stop()
         with self._overlay_lock:
             self._cancel_mixed_locked()
             self._cancel_album_art_timer_locked()
@@ -1721,10 +1759,6 @@ class Vinyltron:
             self._badge_visible = False
             self._clear_display_if_initialized()
             self._fallback_visible = False
-        with self._state_lock:
-            self._state_seq += 1
-            self._pending_track_key = None
-        self._client.stop()
         sys.exit(0)
 
     def _reload(self, *_):
@@ -1850,9 +1884,16 @@ class Vinyltron:
         self._client.start()
         threading.Thread(target=self._scroll_loop, daemon=True, name='scroll-info').start()
         log.info("Vinyltron running")
+        next_schedule_check = 0.0
         while self._running:
-            self._apply_display_schedule()
-            time.sleep(1)
+            if self._reload_requested:
+                self._reload_requested = False
+                self._reload()
+            if time.monotonic() >= next_schedule_check:
+                self._apply_display_schedule()
+                next_schedule_check = time.monotonic() + 1
+            time.sleep(0.2)
+        self._shutdown()
 
 
 if __name__ == '__main__':

@@ -12,20 +12,28 @@ BLOCK = '# BEGIN VINYLTRON PWM\n[all]\ndtparam=audio=off\n# END VINYLTRON PWM\n'
 MODULE = 'snd_bcm2835'
 
 
-def _write_atomic(path, text):
-    """Replace a boot/config file atomically without leaving a partial command line."""
-    mode = stat.S_IMODE(path.stat().st_mode) if path.exists() else 0o644
+def _write_atomic(path, text, mode=None):
+    """Replace a boot/config file atomically without leaving a partial command line.
+
+    The new file is made beside the old one and renamed over it, so a link in the way is
+    replaced instead of written through (this runs as root, sometimes in a folder that the
+    volumio user owns), and a power cut leaves the old file or the new one, never half.
+    """
+    if mode is None:
+        mode = stat.S_IMODE(path.stat().st_mode) if path.exists() else 0o644
     fd, temporary = tempfile.mkstemp(prefix=path.name + '.', dir=str(path.parent))
     try:
         with os.fdopen(fd, 'w') as stream:
             stream.write(text)
             stream.flush()
+            try:
+                # On the open file, never by name: the folder may belong to another user,
+                # who could swap the name for a link before a root chmod reached it.
+                os.fchmod(stream.fileno(), mode)
+            except OSError:
+                # VFAT boot partitions may not support per-file mode changes.
+                pass
             os.fsync(stream.fileno())
-        try:
-            os.chmod(temporary, mode)
-        except OSError:
-            # VFAT boot partitions may not support per-file mode changes.
-            pass
         os.replace(temporary, path)
     except Exception:
         try:
@@ -33,6 +41,15 @@ def _write_atomic(path, text):
         except OSError:
             pass
         raise
+    # The new file is in place; a folder that cannot be flushed must not report failure.
+    try:
+        directory = os.open(str(path.parent), os.O_RDONLY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+    except OSError:
+        pass
 
 
 def _cmdline_tokens(path):
@@ -46,6 +63,9 @@ def _cmdline_tokens(path):
 def _add_module_blacklist(path):
     """Add the kernel-level blacklist needed before the real root filesystem mounts."""
     original, tokens = _cmdline_tokens(path)
+    if any(token.startswith('module_blacklist=') and MODULE in token.split('=', 1)[1].split(',')
+           for token in tokens):
+        return False  # already there, so not ours to add or later remove
     found = False
     updated = []
     for token in tokens:
@@ -116,7 +136,7 @@ def setup(root, remove=False):
         if userconfig.exists():
             text = userconfig.read_text()
             if BLOCK in text:
-                userconfig.write_text(text.replace(BLOCK, ''))
+                _write_atomic(userconfig, text.replace(BLOCK, ''))
         if state.exists():
             try:
                 previous = json.loads(state.read_text())
@@ -141,13 +161,12 @@ def setup(root, remove=False):
     if not conflict:
         rule.parent.mkdir(parents=True, exist_ok=True)
         if not rule.exists():
-            rule.write_text(RULE)
-            rule.chmod(0o644)
+            _write_atomic(rule, RULE, 0o644)
             changed = True
         userconfig.parent.mkdir(parents=True, exist_ok=True)
         text = userconfig.read_text() if userconfig.exists() else ''
         if BLOCK not in text:
-            userconfig.write_text(text + ('\n' if text and not text.endswith('\n') else '') + BLOCK)
+            _write_atomic(userconfig, text + ('\n' if text and not text.endswith('\n') else '') + BLOCK)
             changed = True
         try:
             cmdline_added = _add_module_blacklist(cmdline)
@@ -158,17 +177,20 @@ def setup(root, remove=False):
         boot_id = (root / 'proc/sys/kernel/random/boot_id').read_text().strip()
     except OSError:
         boot_id = ''
-    if not changed and state.exists():
+    previous = {}
+    if state.exists():
         try:
             previous = json.loads(state.read_text())
-            changed = previous.get('changed', False) and previous.get('boot_id') == boot_id
-            cmdline_added = previous.get('cmdline_added', False)
         except (OSError, ValueError):
             pass
+    if not changed:
+        changed = previous.get('changed', False) and previous.get('boot_id') == boot_id
+    # Once this plugin has added the kernel blacklist it stays the owner, whatever a later
+    # run had to repair, so that uninstalling takes out exactly what it put in.
+    cmdline_added = cmdline_added or bool(previous.get('cmdline_added', False))
     state.parent.mkdir(parents=True, exist_ok=True)
-    state.write_text(json.dumps({'conflict': conflict, 'changed': changed, 'boot_id': boot_id,
-                                 'cmdline_added': cmdline_added}))
-    state.chmod(0o644)
+    _write_atomic(state, json.dumps({'conflict': conflict, 'changed': changed, 'boot_id': boot_id,
+                                     'cmdline_added': cmdline_added}), 0o644)
     if conflict:
         print('WARNING: ' + conflict)
     else:

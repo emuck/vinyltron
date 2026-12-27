@@ -103,6 +103,35 @@ class SetupTests(unittest.TestCase):
         self.assertEqual((self.root / 'etc/modprobe.d/vinyltron-matrix.conf').read_text(), pwm_setup.RULE)
         self.assertIn(pwm_setup.BLOCK, (self.root / 'boot/userconfig.txt').read_text())
 
+    def test_ownership_of_the_kernel_blacklist_survives_a_repair(self):
+        # Volumio regenerates userconfig.txt but leaves our blacklist on the command line:
+        # the repair run changes something, and must still remember that the blacklist is ours.
+        state = self.root / 'data/configuration/user_interface/vinyltron/pwm-setup.json'
+        self.run_setup()
+        self.write('boot/userconfig.txt', '# regenerated\n')
+        self.run_setup()
+        self.assertTrue(json.loads(state.read_text())['cmdline_added'])
+        self.run_setup(remove=True)
+        self.assertNotIn('snd_bcm2835', (self.root / 'boot/cmdline.txt').read_text())
+
+    def test_a_link_in_the_way_is_replaced_not_written_through(self):
+        # The state file sits in a folder the volumio user owns; setup runs as root.
+        victim = self.root / 'victim.txt'
+        victim.write_text('keep me')
+        state = self.root / 'data/configuration/user_interface/vinyltron/pwm-setup.json'
+        state.parent.mkdir(parents=True)
+        state.symlink_to(victim)
+        self.run_setup()
+        self.assertEqual(victim.read_text(), 'keep me')
+        self.assertFalse(state.is_symlink())
+        self.assertIn('boot_id', json.loads(state.read_text()))
+
+    def test_a_blacklist_that_was_already_there_is_never_claimed(self):
+        self.write('boot/cmdline.txt', 'rootwait   module_blacklist=snd_bcm2835 quiet\n')
+        self.run_setup()
+        self.run_setup(remove=True)
+        self.assertIn('module_blacklist=snd_bcm2835', (self.root / 'boot/cmdline.txt').read_text())
+
     def test_runtime_status_is_readable_and_identifies_process(self):
         with patch.object(pwm_status, 'STATUS_PATH', self.root / 'status.json'):
             # Portable fixtures for the Linux-only process identity fields.

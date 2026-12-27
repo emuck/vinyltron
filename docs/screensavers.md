@@ -56,7 +56,8 @@ pulses a marker, scrolls the name along the bottom and zooms back out.
 
 With nothing to set up it tours 330 national capitals and major cities, labelled like
 "Denver, CO" or "Tokyo, Japan". Add a [photo book](#photo-book) and it tours your own places
-instead. The tour carries on where it left off when the screensaver is reset or interrupted.
+instead. The tour carries on where it left off when the screensaver is reset or interrupted
+(not after the service restarts, and not when `seed` is set, which repeats the same tour).
 
 ![Globe screensaver](images/screenshot-globe.png)
 
@@ -91,7 +92,7 @@ states_brightness = 0.22
 rivers_brightness = 0.35
 lakes_brightness = 0.60
 data_dir = "/data/INTERNAL/Vinyltron/places"   # your photo book
-pick_mode = "even"       # even | on_this_day | recent
+pick_mode = "even"       # even | on_this_day | recent  (see Picking places)
 prefer_photos = true     # only visit places that have photos, if any do
 home_country = ""        # optional, e.g. "United States"
 home_share = 0.66        # even mode, with home_country: its share of visits
@@ -113,8 +114,9 @@ Geometry is [Natural Earth](https://www.naturalearthdata.com/) 1:110m, 1:50m and
 ### Photo book
 
 A photo book is a folder with a `places.json` file and a `photos/` folder. On the player it
-is `Vinyltron/places/` on the **Internal Storage** network share (`data_dir`). Nothing is
-uploaded anywhere, and plugin updates leave it alone.
+is `Vinyltron/places/` on the **Internal Storage** network share (`data_dir`). It stays on the
+player: photos go from your phone to the player over your own network, and nothing is sent to
+an internet service. Plugin updates leave it alone.
 
 #### Albums
 
@@ -137,8 +139,10 @@ location, you search for the town. The **Globe** tab lists the places, where you
 redate, move or delete them. The Photo Manager has no password: anyone on your network can
 see and change these places.
 
-The player keeps only a 64x64 copy of each photo, without its metadata. The previous version
-of `places.json` is saved as `places.json.bak`.
+The player keeps only a 64x64 copy of each photo, without its metadata; the book itself records
+each place's coordinates and dates. The previous version of `places.json` is saved as
+`places.json.bak`. Deleting a place also deletes its photos, so restoring the backup brings back
+the place but not those photos.
 
 #### Writing the file yourself
 
@@ -162,8 +166,19 @@ of `places.json` is saved as `places.json.bak`.
 | `photos` | File names in `photos/`. JPEG or PNG, any size; they are turned upright and cropped square. For iPhone HEIC files, use the Photo Manager. |
 
 Every place is a dot on the globe. The tour visits the places that have photos (all places if
-none do), each with equal odds, whatever the visit counts. The tour draws from the album chosen
-under **Show on the globe**, or from every album.
+none do) and draws from the album chosen under **Show on the globe**, or from every album.
+
+#### Picking places
+
+`pick_mode` decides which place comes next. A place is never repeated until the others have had
+a turn (up to the last 20 visits, or 30 in `recent` mode). When home and abroad are weighted
+(below), this applies within the group chosen for that visit.
+
+- `even` (default): every place has equal odds, whatever the visit counts.
+- `on_this_day`: places visited on today's date in any year; if there are none, as `even`.
+- `recent`: the 30 places with the latest visit, newest first, round and round.
+
+`prefer_photos` limits all three modes to places that have photos, when any do.
 
 #### Favouring one country
 
@@ -187,7 +202,8 @@ group, so a place visited once is as likely as one visited often. Notes:
 - It only applies to `pick_mode = "even"`.
 - Leave `home_country` empty to turn it off.
 Changes made in the Photo Manager reach the running globe a few seconds after you stop editing
-(the player reloads once). A file you edit by hand is picked up at the next reset (`[screensaver]
+(the player reloads once, eight seconds after the last edit; choosing another album
+reloads it at once). A file you edit by hand is picked up at the next reset (`[screensaver]
 reset_seconds`), or when the player restarts. If it has a mistake, the log says where and the city
 tour carries on. A photo that is a link to another file is ignored.
 
@@ -208,7 +224,9 @@ python3 /data/plugins/user_interface/vinyltron/vinyltron/photo_book.py check pho
 ```
 
 It prints the date and location it finds, or `NOT FOUND`. (Reading HEIC needs `heif-convert`,
-which the plugin installs on the player.)
+which the installer adds when it can reach the Debian backports source; check with
+`which heif-convert`.) On a computer with this repository, run `python3 photo_book.py check
+photo.heic` from its top folder instead.
 
 **If it is not found,** check in this order:
 
@@ -361,9 +379,10 @@ coordinates follow independent sinusoidal oscillations at different frequencies.
 frequency ratio is 3:2, producing a smooth three-lobed orbit. Older pixels fade out, leaving
 a glowing trail that retains the figure's shape while the phase drifts slowly over time.
 
-Because the figure is fully redrawn each frame from a parametric equation, there is no
-random state to seed and no grid to reset — the pattern changes continuously via the phase
-drift alone. Speed controls the drift rate; a slower setting extends the visible trail.
+The figure is fully redrawn each frame from a parametric equation, so there is no grid to
+reset. The starting phase and drift direction come from the seed, and the pattern then changes
+continuously through phase drift. Speed controls the drift rate; a slower setting extends the
+visible trail.
 
 Advanced tuning controls the frequency ratio (`freq_a`, `freq_b`), trail fade rate, and
 drift speed.
@@ -393,7 +412,7 @@ reset_seconds = 300
 density = 0.22
 
 # Advanced Langton's Ant tuning
-ant_count = 4
+ant_count = 3
 steps_per_frame = 96
 
 # Advanced Chaos Game tuning
@@ -431,7 +450,7 @@ sudo systemctl reload vinyltron
 The implementation is deliberately small and Pi 3B-friendly:
 
 - no NumPy
-- no compiled dependency
+- no new compiled dependency (only Pillow, which Vinyltron already needs)
 - compact `bytearray` grids for automaton state
 - precomputed neighbor indexes
 - one RGB byte buffer per frame

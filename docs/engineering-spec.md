@@ -111,11 +111,11 @@ Using seengreat wiki Table 2-1 — matches hzeller "regular" default mapping:
 
 **With Bonnet (recommended):**
 ```
-Pi USB-C PSU ──► Pi + Waveshare display
+Pi power supply ──► Pi + Waveshare display
 5V 4A matrix PSU ──► Panel/bonnet matrix 5V input
 Bonnet/ribbon ──► HUB75 data/control with shared ground
 ```
-Do not rely on Pi USB-C back-powering the matrix. The matrix must draw from the dedicated 5V rail; grounds remain common through the bonnet/ribbon/power wiring.
+Do not rely on the Pi's own power connector back-powering the matrix. The matrix must draw from the dedicated 5V rail; grounds remain common through the bonnet/ribbon/power wiring.
 
 **Direct GPIO (optional, no Bonnet):**
 ```
@@ -135,15 +135,15 @@ Pi GND pin ──► Panel GND (common ground required)
 
 **`volumio_client.py`** — Volumio integration
 - Primary: Socket.io subscriber to `pushState` event
-- Fallback: REST poll of `http://volumio.local/api/v1/getstate` if Socket.io disconnects
+- Fallback: one REST request to `/api/v1/getstate` on the configured Volumio host and port (default `localhost:3000` on the player) when Socket.io raises an error; a clean disconnect just reconnects
 - Reconnect loop with exponential backoff
-- Albumart URL normalization: prepend `http://volumio.local` to relative `/albumart` paths
+- Albumart URL normalization: prepend the configured Volumio address to relative `/albumart` paths
 
 **`display.py`** — Image pipeline and frame compositing
 1. LANCZOS resize to 64×64
 2. Gamma correction via 768-entry LUT (configurable, default γ=2.2)
 3. Cache the last processed full-frame image so overlays can redraw without refetching art
-4. Composite optional progress and format-text overlays on a copy of the cached image
+4. Composite optional progress, format-text and scrolling-info overlays on a copy of the cached image (the scrolling strip is drawn last, over the bottom of the picture)
 5. Push to matrix via rgbmatrix Python bindings (`SetImage(unsafe=False)` for 3.7 compat)
 
 Two startup checks force `disable_hardware_pulsing = True` regardless of
@@ -156,7 +156,7 @@ library:
 
 **`vinyltron.py`** — Orchestrator daemon
 - Wires volumio_client → display
-- Fetches album art via HTTP and discards stale async fetch results when tracks change quickly
+- Fetches album art via HTTP and discards results that are already stale when they arrive after a quick track change
 - Uses the configured fallback image as the active-track base image if Volumio returns
   invalid or unavailable album art, then reapplies progress and format overlays
 - Handles state: playing / paused → show art; stopped → fallback
@@ -219,17 +219,17 @@ off_time = "23:00"
 [fallback]
 image = "assets/idle.png"
 image_folder = "/data/INTERNAL/Vinyltron/idle-images"
-mode = "single"          # single | selected | random_folder | screensaver
+mode = "single"          # single | selected | random_folder | screensaver | weather | mixed | random
 selected_image = ""      # basename inside image_folder
 rotate_seconds = 300
 
 [screensaver]
-engine = "brians_brain"  # brians_brain | langtons_ant | chaos_game | gray_scott
+engine = "brians_brain"  # one of the nine engines or globe; see screensavers.md
 palette = "cyan_amber"   # cyan_amber | green_magenta | blue_red | white_violet
 fps = 6                  # clamped to 2-24
 reset_seconds = 300      # 0 disables periodic random reset
 density = 0.22           # advanced Brian's Brain initial ready-cell density
-ant_count = 4            # advanced Langton's Ant count
+ant_count = 3            # advanced Langton's Ant count
 steps_per_frame = 96     # advanced Langton's Ant simulation steps per rendered frame
 points_per_frame = 320   # advanced Chaos Game plotted points per rendered frame
 fade = 12                # advanced Chaos Game per-frame fade
@@ -286,7 +286,7 @@ Fallback image behavior is controlled by `[fallback]`:
 |---|---|
 | `single` | Use `assets/idle.png`. |
 | `selected` | Load `image_folder / selected_image`; fall back to `assets/idle.png` on error. |
-| `random_folder` | Pick a random supported image from `image_folder` at real fallback time. |
+| `random_folder` | Pick a random supported image from `image_folder` at real fallback time, and another every `rotate_seconds`. |
 | `screensaver` | Run the selected `[screensaver].engine` as the fallback background. |
 
 Folder images are not modified on disk. `display.py` opens them on demand, applies EXIF
@@ -308,7 +308,8 @@ window. Reload, power-off, and shutdown invalidate outstanding slot callbacks. S
 Screensaver fallback is controlled by `[screensaver]`. The plugin UI exposes generic
 controls (`engine`, `palette`, `fps`, `reset_seconds`). Engine and palette each accept
 `random`: pick on startup and reset, avoiding the immediately previous choice. A zero
-reset interval holds those choices until next startup. The eight engines include
+reset interval holds those choices until next startup. The nine engines (Globe has its own `[globe]` section; see
+[Screensavers](screensavers.md#globe)) include
 Gravity Ballet (softened five-body gravity with velocity-Verlet integration), Rain on
 Glass (merging droplets over blurred lights), and Radar Garden (an angular image reveal
 with fading pixels). Radar Garden preserves source colors, ignores palette, and uses
@@ -352,15 +353,25 @@ Idle Image settings page if port `3018` conflicts with another local service. Th
 can upload, list, select, delete, and enable random idle photos. Uploads are written to a
 temporary file, converted by the bundled Python/Pillow helper `photo_upload_convert.py`,
 and stored as optimized 64x64 PNG files under `image_folder`; uploaded originals are
-discarded.
+discarded. Conversion is sized for the Pi 3B's memory: photos are converted one at a time (a few
+may wait, the rest get HTTP 503), a photo is refused when its file or pixel count passes the
+limits in `[photo_manager]` (24 MB and 24 megapixels by default; a JPEG may have four times the
+pixels, unless it is progressive or too narrow to be decoded small), other JPEGs are decoded at
+a fraction of their size, and photos are cropped and shrunk before they are turned. An upload's
+body is not read until it is its turn. The converter may map at most 600 MB, so a photo that
+needs more fails instead of starving Volumio. A HEIC photo is measured from its headers before
+`heif-convert` runs. HEIC is slow on a Pi 3B (about 30 s for 12 megapixels, 60 s for 24), so a
+conversion may take up to 3 minutes; an upload that stops sending for a minute is dropped.
 
 The manager's Globe tab maintains the Globe screensaver's photo book (`places.json` and
 `photos/` under `[globe] data_dir`). The plugin routes `/api/places*` to `photo_book.py`,
 which reads each upload's EXIF date and GPS position, names the nearest town from
 `assets/globe/gazetteer.json` (Natural Earth, offline), and writes the book under a file lock,
 keeping the previous version as `places.json.bak`. It never overwrites a file it cannot parse.
-POSTs to these routes must be `application/json`. Choosing the album shown reloads the daemon;
-the engine otherwise re-reads the book when the file changes.
+POSTs to these routes must be `application/json`. A POST whose `Origin` header names anything but the manager's own page is refused; one with no `Origin` header (a script rather than a browser) is accepted. Choosing the album shown reloads
+the daemon. After other edits the plugin waits for 8 seconds without further edits and then
+reloads the daemon once. A running globe otherwise re-reads the book when the screensaver next
+resets or the service restarts, if `places.json` has changed.
 
 ### Display Schedule
 
@@ -417,7 +428,7 @@ thrashes the system for over an hour or gets OOM-killed.
 
 ### Automated Install (plugin/install.sh)
 
-After the required build dependencies are installed, `install.sh` adds
+After the Python packages' prerequisites are installed, `install.sh` adds
 `/etc/apt/sources.list.d/vinyltron-backports.list`
 (`deb http://deb.debian.org/debian bookworm-backports main`) and refreshes apt metadata.
 The Debian 12 archive signing key is already trusted on Raspbian Bookworm images
