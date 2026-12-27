@@ -1,1063 +1,399 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Vinyltron — Album Art on 4,096 LEDs</title>
-  <meta name="description" content="An open-source Volumio plugin that drives a 64×64 RGB LED matrix. Live album art, weather, generative screensavers, and a photo manager. Build it for ~$60 in parts (assumes a Raspberry Pi).">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-  <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
-    :root {
-      --bg:         #07070f;
-      --surface:    #0d0d1a;
-      --surface2:   #131320;
-      --border:     rgba(255,255,255,0.06);
-      --cyan:       #4fc3f7;
-      --cyan-dim:   rgba(79,195,247,0.1);
-      --amber:      #ffb300;
-      --red:        #e05252;
-      --green:      #4caf7d;
-      --text:       #e8e8f0;
-      --muted:      #8888aa;
-      --glow-cyan:  0 0 50px rgba(79,195,247,0.28);
-      --glow-amber: 0 0 50px rgba(255,179,0,0.22);
-    }
-
-    html { scroll-behavior: smooth; }
-
-    body {
-      background: var(--bg);
-      color: var(--text);
-      font-family: 'Space Grotesk', system-ui, sans-serif;
-      line-height: 1.65;
-      overflow-x: hidden;
-    }
-
-    /* ─── NAV ─────────────────────────────────────────────── */
-    nav {
-      position: fixed;
-      inset: 0 0 auto 0;
-      z-index: 100;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 1rem 2.5rem;
-      background: rgba(7,7,15,0.82);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-      border-bottom: 1px solid var(--border);
-    }
-
-    .nav-logo {
-      font-family: 'Space Mono', monospace;
-      font-size: 1rem;
-      color: var(--cyan);
-      letter-spacing: 0.18em;
-      text-decoration: none;
-    }
-
-    .nav-links {
-      display: flex;
-      gap: 2rem;
-      list-style: none;
-    }
-
-    .nav-links a {
-      color: var(--muted);
-      text-decoration: none;
-      font-size: 0.85rem;
-      letter-spacing: 0.04em;
-      transition: color 0.2s;
-    }
-    .nav-links a:hover { color: var(--cyan); }
-
-    /* ─── HERO ────────────────────────────────────────────── */
-    .hero {
-      min-height: 100svh;
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      align-items: center;
-      gap: 5rem;
-      padding: 8rem 5rem 5rem;
-      position: relative;
-      overflow: hidden;
-    }
-
-    .hero::before {
-      content: '';
-      position: absolute;
-      inset: -20% auto auto -10%;
-      width: 70%;
-      height: 90%;
-      background: radial-gradient(ellipse at 30% 40%, rgba(79,195,247,0.06) 0%, transparent 65%);
-      pointer-events: none;
-    }
-
-    .hero-text { position: relative; z-index: 1; }
-
-    .eyebrow {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.6rem;
-      font-family: 'Space Mono', monospace;
-      font-size: 0.7rem;
-      letter-spacing: 0.22em;
-      text-transform: uppercase;
-      color: var(--cyan);
-      margin-bottom: 1.75rem;
-    }
-
-    .eyebrow::before {
-      content: '';
-      display: block;
-      width: 24px;
-      height: 1px;
-      background: var(--cyan);
-      opacity: 0.6;
-      flex-shrink: 0;
-    }
-
-    .hero h1 {
-      font-size: clamp(2.8rem, 4.5vw, 4.5rem);
-      font-weight: 700;
-      line-height: 1.07;
-      letter-spacing: -0.03em;
-      margin-bottom: 1.75rem;
-    }
-
-    .hero h1 em {
-      font-style: normal;
-      color: var(--cyan);
-    }
-
-    .hero-sub {
-      font-size: 1.1rem;
-      color: var(--muted);
-      max-width: 46ch;
-      line-height: 1.8;
-      margin-bottom: 1.5rem;
-    }
-
-    .hero-proof {
-      display: flex;
-      gap: 1.5rem;
-      flex-wrap: wrap;
-      margin-bottom: 2.75rem;
-    }
-
-    .proof-chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.45rem;
-      font-family: 'Space Mono', monospace;
-      font-size: 0.7rem;
-      letter-spacing: 0.08em;
-      color: var(--muted);
-      border: 1px solid var(--border);
-      border-radius: 100px;
-      padding: 0.35rem 0.85rem;
-    }
-
-    .proof-chip .dot {
-      width: 5px;
-      height: 5px;
-      border-radius: 50%;
-      background: var(--green);
-      flex-shrink: 0;
-    }
-
-    .cta-row {
-      display: flex;
-      gap: 1rem;
-      flex-wrap: wrap;
-    }
-
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.5rem;
-      padding: 0.8rem 1.8rem;
-      border-radius: 4px;
-      font-size: 0.875rem;
-      font-weight: 600;
-      letter-spacing: 0.03em;
-      text-decoration: none;
-      transition: box-shadow 0.2s, transform 0.15s, border-color 0.2s;
-      font-family: inherit;
-    }
-    .btn:hover { transform: translateY(-2px); }
-
-    .btn-primary { background: var(--cyan); color: #000; }
-    .btn-primary:hover { box-shadow: var(--glow-cyan); }
-
-    .btn-ghost {
-      border: 1px solid rgba(79,195,247,0.3);
-      color: var(--cyan);
-    }
-    .btn-ghost:hover {
-      border-color: var(--cyan);
-      box-shadow: var(--glow-cyan);
-    }
-
-    .hero-media { position: relative; z-index: 1; }
-
-    .hero-media img {
-      width: 100%;
-      border-radius: 10px;
-      display: block;
-      box-shadow: var(--glow-cyan), 0 48px 96px rgba(0,0,0,0.85);
-    }
-
-    /* ─── MARQUEE ─────────────────────────────────────────── */
-    .marquee-band {
-      padding: 2.5rem 0;
-      background: var(--surface);
-      border-top: 1px solid var(--border);
-      border-bottom: 1px solid var(--border);
-      overflow: hidden;
-    }
-
-    .marquee-label {
-      text-align: center;
-      font-family: 'Space Mono', monospace;
-      font-size: 0.65rem;
-      letter-spacing: 0.25em;
-      text-transform: uppercase;
-      color: var(--muted);
-      margin-bottom: 1.25rem;
-    }
-
-    .marquee-track {
-      display: flex;
-      gap: 1.25rem;
-      animation: scroll-left 35s linear infinite;
-      width: max-content;
-    }
-    .marquee-track:hover { animation-play-state: paused; }
-
-    @keyframes scroll-left {
-      from { transform: translateX(0); }
-      to   { transform: translateX(-50%); }
-    }
-
-    .marquee-frame {
-      width: 168px;
-      height: 168px;
-      border-radius: 6px;
-      overflow: hidden;
-      flex-shrink: 0;
-      border: 1px solid var(--border);
-      box-shadow: 0 0 18px rgba(79,195,247,0.1);
-      position: relative;
-    }
-
-    .marquee-frame:not(.photo)::after {
-      content: 'sim';
-      position: absolute;
-      bottom: 5px;
-      left: 6px;
-      font-family: 'Space Mono', monospace;
-      font-size: 0.55rem;
-      letter-spacing: 0.08em;
-      color: rgba(255,255,255,0.75);
-      background: rgba(0,0,0,0.55);
-      padding: 1px 5px;
-      border-radius: 3px;
-      pointer-events: none;
-    }
-
-    .marquee-frame img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      image-rendering: pixelated;
-      display: block;
-    }
-    .marquee-frame.photo img { image-rendering: auto; }
-
-    /* ─── WHAT IS THE MATRIX ──────────────────────────────── */
-    .matrix-band {
-      padding: 5rem 0;
-      position: relative;
-      overflow: hidden;
-    }
-
-    .matrix-band::before {
-      content: '';
-      position: absolute;
-      inset: 0;
-      background: radial-gradient(ellipse at 50% 50%, rgba(79,195,247,0.05) 0%, transparent 70%);
-      pointer-events: none;
-    }
-
-    .matrix-inner {
-      max-width: 1200px;
-      margin: 0 auto;
-      padding: 0 4rem;
-      text-align: center;
-    }
-
-    .matrix-inner .tag { justify-content: center; }
-
-    .matrix-inner h2.title {
-      margin-left: auto;
-      margin-right: auto;
-    }
-
-    .matrix-inner .body-text {
-      margin: 0 auto 4rem;
-      text-align: left;
-      max-width: 64ch;
-    }
-
-    .matrix-stats {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 1px;
-      background: var(--border);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      overflow: hidden;
-      text-align: left;
-    }
-
-    .stat {
-      background: var(--surface);
-      padding: 2rem 1.75rem;
-    }
-
-    .stat-num {
-      font-family: 'Space Mono', monospace;
-      font-size: 2rem;
-      font-weight: 700;
-      color: var(--cyan);
-      letter-spacing: -0.03em;
-      line-height: 1;
-      margin-bottom: 0.5rem;
-    }
-
-    .stat-label {
-      font-size: 0.82rem;
-      color: var(--muted);
-      line-height: 1.5;
-    }
-
-    .stat-sub {
-      font-size: 0.7rem;
-      color: var(--muted);
-      opacity: 0.6;
-      margin-top: 0.25rem;
-    }
-
-    /* ─── SHARED SECTION CHROME ───────────────────────────── */
-    .section {
-      max-width: 1200px;
-      margin: 0 auto;
-      padding: 7rem 4rem;
-    }
-
-    .tag {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.5rem;
-      font-family: 'Space Mono', monospace;
-      font-size: 0.65rem;
-      letter-spacing: 0.25em;
-      text-transform: uppercase;
-      color: var(--cyan);
-      margin-bottom: 1rem;
-    }
-
-    .tag::before {
-      content: '';
-      display: block;
-      width: 16px;
-      height: 1px;
-      background: var(--cyan);
-      opacity: 0.5;
-    }
-
-    h2.title {
-      font-size: clamp(1.8rem, 3vw, 2.75rem);
-      font-weight: 700;
-      letter-spacing: -0.025em;
-      line-height: 1.15;
-      margin-bottom: 1.1rem;
-    }
-
-    .body-text {
-      font-size: 1.05rem;
-      color: var(--muted);
-      max-width: 54ch;
-      line-height: 1.8;
-    }
-
-    /* ─── SPLIT ───────────────────────────────────────────── */
-    .split {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 6rem;
-      align-items: center;
-    }
-
-    .split.flip { direction: rtl; }
-    .split.flip > * { direction: ltr; }
-
-    .media-wrap img {
-      width: 100%;
-      border-radius: 8px;
-      display: block;
-    }
-
-    .media-wrap.glow-blue img {
-      box-shadow: var(--glow-cyan), 0 28px 72px rgba(0,0,0,0.7);
-    }
-
-    .media-wrap.glow-amber img {
-      box-shadow: var(--glow-amber), 0 28px 72px rgba(0,0,0,0.7);
-      image-rendering: pixelated;
-    }
-
-    .media-wrap.pixel img { image-rendering: pixelated; }
-
-    .feature-bullets {
-      list-style: none;
-      margin-top: 1.75rem;
-      display: flex;
-      flex-direction: column;
-      gap: 0.9rem;
-    }
-
-    .feature-bullets li {
-      display: flex;
-      gap: 0.875rem;
-      font-size: 0.95rem;
-      color: var(--muted);
-      line-height: 1.55;
-    }
-
-    .feature-bullets li::before {
-      content: '▸';
-      color: var(--cyan);
-      flex-shrink: 0;
-      font-size: 0.7em;
-      margin-top: 0.3em;
-    }
-
-    code {
-      font-family: 'Space Mono', monospace;
-      font-size: 0.82em;
-      background: var(--cyan-dim);
-      color: var(--cyan);
-      padding: 0.15em 0.45em;
-      border-radius: 3px;
-    }
-
-    /* ─── RULE ────────────────────────────────────────────── */
-    .rule { border: none; border-top: 1px solid var(--border); }
-
-    /* ─── IDLE GRID ───────────────────────────────────────── */
-    .idle-grid {
-      display: grid;
-      grid-template-columns: repeat(5, 1fr);
-      gap: 1rem;
-      margin-top: 3.5rem;
-    }
-
-    .idle-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      overflow: hidden;
-      transition: border-color 0.2s, box-shadow 0.2s, transform 0.2s;
-    }
-
-    .idle-card:hover {
-      border-color: rgba(79,195,247,0.35);
-      box-shadow: var(--glow-cyan);
-      transform: translateY(-3px);
-    }
-
-    .idle-card img {
-      width: 100%;
-      aspect-ratio: 1;
-      display: block;
-      object-fit: cover;
-      image-rendering: pixelated;
-    }
-    .idle-card.photo img { image-rendering: auto; }
-
-    .idle-label {
-      padding: 0.65rem 0.9rem;
-      font-size: 0.72rem;
-      color: var(--muted);
-      font-family: 'Space Mono', monospace;
-      border-top: 1px solid var(--border);
-    }
-
-    /* ─── VS TABLE ────────────────────────────────────────── */
-    .vs-band {
-      background: var(--surface);
-      border-top: 1px solid var(--border);
-      border-bottom: 1px solid var(--border);
-    }
-
-    .vs-inner {
-      max-width: 1200px;
-      margin: 0 auto;
-      padding: 7rem 4rem;
-    }
-
-    .vs-table {
-      width: 100%;
-      border-collapse: collapse;
-      margin-top: 3rem;
-    }
-
-    .vs-table th {
-      text-align: left;
-      padding: 0.75rem 1.25rem;
-      font-size: 0.75rem;
-      letter-spacing: 0.12em;
-      text-transform: uppercase;
-      color: var(--muted);
-      font-weight: 500;
-      border-bottom: 1px solid var(--border);
-    }
-
-    .vs-table th:last-child {
-      color: var(--cyan);
-    }
-
-    .vs-table td {
-      padding: 1.1rem 1.25rem;
-      border-bottom: 1px solid rgba(255,255,255,0.03);
-      font-size: 0.92rem;
-      vertical-align: middle;
-    }
-
-    .vs-table tr:last-child td { border-bottom: none; }
-    .vs-table tr:hover td { background: rgba(79,195,247,0.02); }
-
-    .vs-table .feature-name { color: var(--muted); }
-    .vs-table .them { color: var(--muted); font-size: 0.85rem; }
-
-    .check { color: var(--green); font-size: 1.1rem; }
-    .cross { color: var(--muted); opacity: 0.4; font-size: 1.1rem; }
-    .highlight { color: var(--cyan); font-weight: 600; }
-
-    /* ─── HARDWARE TABLE ──────────────────────────────────── */
-    .hw-table {
-      width: 100%;
-      border-collapse: collapse;
-      margin-top: 2.5rem;
-    }
-
-    .hw-table th {
-      text-align: left;
-      padding: 0.65rem 1.1rem;
-      font-size: 0.7rem;
-      letter-spacing: 0.15em;
-      text-transform: uppercase;
-      color: var(--muted);
-      font-weight: 500;
-      border-bottom: 1px solid var(--border);
-    }
-
-    .hw-table td {
-      padding: 1rem 1.1rem;
-      border-bottom: 1px solid rgba(255,255,255,0.03);
-      font-size: 0.92rem;
-    }
-
-    .hw-table tr:last-child td { border-bottom: none; }
-    .hw-table tr:hover td { background: rgba(79,195,247,0.02); }
-
-    /* ─── INSTALL BAND ────────────────────────────────────── */
-    .install-band {
-      background: var(--bg);
-      border-top: 1px solid var(--border);
-    }
-
-    .install-inner {
-      max-width: 1200px;
-      margin: 0 auto;
-      padding: 7rem 4rem;
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 5rem;
-      align-items: start;
-    }
-
-    .code-block {
-      background: #060610;
-      border: 1px solid rgba(79,195,247,0.15);
-      border-radius: 8px;
-      padding: 1.75rem 2rem;
-      font-family: 'Space Mono', monospace;
-      font-size: 0.8rem;
-      line-height: 2;
-      color: var(--text);
-      overflow-x: auto;
-      box-shadow: inset 0 0 40px rgba(0,0,0,0.4);
-    }
-
-    .p { color: var(--cyan); user-select: none; }
-    .c { color: var(--muted); }
-
-    /* ─── FOOTER ──────────────────────────────────────────── */
-    footer {
-      padding: 2.5rem 4rem;
-      border-top: 1px solid var(--border);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 1rem;
-      font-size: 0.8rem;
-      color: var(--muted);
-    }
-
-    footer a { color: var(--cyan); text-decoration: none; }
-    footer a:hover { text-decoration: underline; }
-
-    /* ─── RESPONSIVE ──────────────────────────────────────── */
-    @media (max-width: 900px) {
-      .hero,
-      .split,
-      .install-inner {
-        grid-template-columns: 1fr;
-        padding-left: 1.75rem;
-        padding-right: 1.75rem;
-        gap: 2.5rem;
-      }
-      .hero { padding-top: 7rem; }
-      .split.flip { direction: ltr; }
-      .section { padding: 5rem 1.75rem; }
-      .matrix-inner { padding: 0 1.75rem; }
-      .matrix-stats { grid-template-columns: repeat(2, 1fr); }
-      .idle-grid { grid-template-columns: repeat(3, 1fr); }
-      .vs-inner, .install-inner { padding: 4rem 1.75rem; }
-      nav { padding: 1rem 1.5rem; }
-      .nav-links { gap: 1.25rem; }
-      footer { flex-direction: column; text-align: center; padding: 2rem; }
-    }
-
-    @media (max-width: 540px) {
-      .idle-grid { grid-template-columns: repeat(2, 1fr); }
-      .matrix-stats { grid-template-columns: 1fr 1fr; }
-      .nav-links li:nth-child(n+3) { display: none; }
-    }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vinyltron — a now-playing display for Volumio, on a 64×64 LED panel</title>
+<meta name="description" content="Vinyltron is an open-source Volumio plugin for a Raspberry Pi and a 64×64 HUB75 LED panel: album art while music plays; a world tour, weather or a cellular automaton when it doesn't. MIT licensed, no cloud.">
+<meta name="theme-color" content="#090a0c">
+<meta name="color-scheme" content="dark">
+<link rel="canonical" href="https://emuck.github.io/vinyltron/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Vinyltron — 4,096 LEDs, one Raspberry Pi, your music">
+<meta property="og:description" content="An open-source Volumio plugin that turns a 64×64 LED panel into a now-playing display, and into a small world tour when the music stops.">
+<meta property="og:url" content="https://emuck.github.io/vinyltron/">
+<meta property="og:image" content="https://emuck.github.io/vinyltron/docs/images/vinyltron.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Crect width='8' height='8' fill='%23090a0c'/%3E%3Cg fill='%23ffb000'%3E%3Ccircle cx='1.5' cy='1.5' r='.6'/%3E%3Ccircle cx='6.5' cy='1.5' r='.6'/%3E%3Ccircle cx='2.5' cy='3.5' r='.6'/%3E%3Ccircle cx='5.5' cy='3.5' r='.6'/%3E%3Ccircle cx='3.5' cy='5.5' r='.6'/%3E%3Ccircle cx='4.5' cy='5.5' r='.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#090a0c; --raised:#0f1115; --raised2:#14171c; --line:#21252d; --line2:#2d323c;
+  --text:#d8dce3; --hi:#f4f6f9; --lo:#8b93a1;
+  --amber:#ffb000; --amber-dim:rgba(255,176,0,.12);
+  --cyan:#4fd8ff; --mint:#3ddc97; --magenta:#ff4fa3;
+  --sans:'Bricolage Grotesque',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;
+  --mono:'JetBrains Mono',ui-monospace,'SF Mono',Menlo,Consolas,monospace;
+}
+html{scroll-behavior:smooth;scroll-padding-top:4.5rem}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);font-size:1.0625rem;line-height:1.65;
+  -webkit-font-smoothing:antialiased;overflow-x:hidden}
+a{color:var(--cyan);text-underline-offset:.18em}
+a:hover{color:var(--hi)}
+:focus-visible{outline:2px solid var(--amber);outline-offset:3px;border-radius:3px}
+img{max-width:100%;height:auto;display:block}
+code,kbd{font-family:var(--mono);font-size:.88em;background:var(--raised2);border:1px solid var(--line);
+  padding:.08em .38em;border-radius:5px;color:var(--hi)}
+.skip{position:absolute;left:-999px;top:.5rem;background:var(--amber);color:#000;padding:.5rem .9rem;border-radius:6px;z-index:200;font-weight:600}
+.skip:focus{left:.5rem}
+.wrap{max-width:1120px;margin:0 auto;padding:0 1.5rem}
+
+/* the record behind everything: grooves fading out from the upper right */
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:repeating-radial-gradient(circle at 82% -6%,rgba(255,255,255,.04) 0 1px,transparent 1px 8px);
+  -webkit-mask-image:radial-gradient(circle at 82% -6%,#000 0,transparent 62%);mask-image:radial-gradient(circle at 82% -6%,#000 0,transparent 62%)}
+
+/* wordmark, drawn in LED dots from the panel's own font */
+.wm{display:block;width:100%;height:auto}
+.wm .off circle{fill:#171a20}
+.wm .on circle{fill:var(--amber)}
+.wm-hero .on{filter:drop-shadow(0 0 .35px rgba(255,176,0,.9)) drop-shadow(0 0 1.6px rgba(255,176,0,.55))}
+.wm-nav{width:7.4rem}
+
+/* nav */
+nav.top{position:sticky;top:0;z-index:100;background:rgba(9,10,12,.86);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+nav.top .wrap{display:flex;align-items:center;gap:1.6rem;height:3.4rem}
+nav.top ul{display:flex;gap:1.3rem;list-style:none;margin-left:auto;font-family:var(--mono);font-size:.78rem}
+nav.top li a{color:var(--lo);text-decoration:none;letter-spacing:.02em}
+nav.top li a:hover{color:var(--hi)}
+nav.top li a b{color:var(--amber);font-weight:500;margin-right:.3em}
+.gh{font-family:var(--mono);font-size:.78rem;border:1px solid var(--line2);padding:.35rem .7rem;border-radius:6px;color:var(--hi);text-decoration:none}
+.gh:hover{border-color:var(--amber);color:var(--amber)}
+@media(max-width:860px){nav.top ul{display:none}nav.top .gh{margin-left:auto}}
+
+/* hero */
+header.hero{padding:4.5rem 0 3.5rem}
+.hero-grid{display:grid;grid-template-columns:1.12fr .88fr;gap:3.2rem;align-items:center}
+.eyebrow{font-family:var(--mono);font-size:.78rem;color:var(--lo);letter-spacing:.06em;margin-bottom:1.3rem}
+.eyebrow b{color:var(--amber);font-weight:500}
+.hero h1{margin-bottom:1.6rem}
+.lede{font-size:1.3rem;line-height:1.5;color:var(--hi);max-width:34rem;font-weight:400;font-variation-settings:'opsz' 28}
+.lede span{color:var(--lo)}
+.cta{display:flex;flex-wrap:wrap;gap:.8rem;margin:2rem 0 1.5rem}
+.btn{font-family:var(--mono);font-size:.86rem;font-weight:500;text-decoration:none;padding:.72rem 1.15rem;border-radius:7px;border:1px solid var(--line2);color:var(--hi);background:var(--raised)}
+.btn:hover{border-color:var(--amber);color:var(--amber)}
+.btn.primary{background:var(--amber);border-color:var(--amber);color:#150e00;font-weight:700}
+.btn.primary:hover{background:#ffc233;color:#150e00}
+.facts{display:flex;flex-wrap:wrap;gap:.5rem 1.2rem;font-family:var(--mono);font-size:.76rem;color:var(--lo);list-style:none}
+.facts li::before{content:"●";color:var(--mint);margin-right:.45em;font-size:.7em;vertical-align:.08em}
+@media(max-width:900px){.hero-grid{grid-template-columns:1fr;gap:2.4rem}}
+
+/* a panel: black bezel, with a mask that turns pixels into round LEDs */
+.panel{background:#000;border:1px solid var(--line2);border-radius:10px;padding:.55rem;box-shadow:0 30px 80px -30px rgba(0,0,0,.9),0 0 0 1px rgba(255,255,255,.02) inset}
+.led{position:relative;aspect-ratio:1;overflow:hidden;border-radius:3px;background:#000}
+.led img,.led canvas{width:100%;height:100%;image-rendering:pixelated;object-fit:cover}
+.led::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(circle at 50% 50%,transparent 0 36%,rgba(0,0,0,.93) 62%);background-size:1.5625% 1.5625%}
+.led.photo::after,.led.live::after{display:none}
+.cap{font-family:var(--mono);font-size:.74rem;color:var(--lo);margin-top:.75rem;line-height:1.5}
+.cap b{color:var(--text);font-weight:500}
+
+/* sections */
+section{padding:5rem 0;border-top:1px solid var(--line)}
+.kicker{font-family:var(--mono);font-size:.78rem;color:var(--amber);letter-spacing:.05em;display:flex;align-items:center;gap:.8rem;margin-bottom:1.1rem}
+.kicker::after{content:"";height:1px;background:var(--line2);width:3.5rem}
+h2{font-size:clamp(1.9rem,4vw,2.9rem);line-height:1.08;font-weight:800;letter-spacing:-.025em;color:var(--hi);margin-bottom:1.3rem;font-variation-settings:'opsz' 72;max-width:22ch}
+h3{font-size:1.18rem;font-weight:600;color:var(--hi);margin-bottom:.5rem;letter-spacing:-.01em}
+.intro{max-width:41rem;color:var(--text)}
+.intro+.intro{margin-top:1rem}
+.lo{color:var(--lo)}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:3.2rem;align-items:center;margin-top:2.6rem}
+.split.flip>:first-child{order:2}
+@media(max-width:900px){.split,.split.flip{grid-template-columns:1fr;gap:2rem}.split.flip>:first-child{order:0}}
+ul.bullets{list-style:none;margin-top:1.2rem;display:grid;gap:.7rem}
+ul.bullets li{padding-left:1.4rem;position:relative}
+ul.bullets li::before{content:"";position:absolute;left:0;top:.62em;width:.5rem;height:.5rem;border-radius:50%;background:var(--amber);box-shadow:0 0 8px rgba(255,176,0,.6)}
+
+/* number strip */
+.numbers{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-top:2.6rem}
+.numbers div{background:var(--raised);padding:1.2rem 1.3rem}
+.numbers strong{display:block;font-family:var(--mono);font-size:1.7rem;font-weight:700;color:var(--amber);letter-spacing:-.03em;line-height:1.2}
+.numbers span{font-size:.86rem;color:var(--lo);line-height:1.4;display:block;margin-top:.25rem}
+
+/* idle gallery */
+.gallery{display:grid;grid-template-columns:repeat(3,1fr);gap:1.1rem;margin-top:2.6rem;max-width:44rem}
+@media(max-width:520px){.gallery{grid-template-columns:repeat(2,1fr)}}
+.gallery figure .panel{padding:.35rem;border-radius:7px}
+.gallery figcaption{font-family:var(--mono);font-size:.72rem;color:var(--lo);margin-top:.55rem}
+.engines{display:grid;grid-template-columns:repeat(auto-fit,minmax(17rem,1fr));gap:.55rem 2rem;margin-top:2.2rem;list-style:none;font-size:.95rem}
+.engines b{font-family:var(--mono);font-size:.82rem;color:var(--hi);font-weight:500}
+.engines span{color:var(--lo)}
+
+/* tables */
+table{border-collapse:collapse;width:100%;font-size:.93rem}
+th,td{text-align:left;padding:.7rem .9rem;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:var(--mono);font-size:.72rem;font-weight:500;color:var(--lo);letter-spacing:.05em;text-transform:uppercase}
+td.n,th.n{text-align:right;font-family:var(--mono);white-space:nowrap}
+td.n{color:var(--hi)}
+.tablebox{background:var(--raised);border:1px solid var(--line);border-radius:10px;padding:.4rem .6rem;overflow-x:auto;margin-top:1.6rem}
+.tablebox caption{caption-side:bottom;text-align:left;font-size:.8rem;color:var(--lo);padding:.8rem .9rem .5rem}
+pre{background:#000;border:1px solid var(--line);border-radius:10px;padding:1.2rem 1.3rem;font-family:var(--mono);font-size:.85rem;line-height:1.75;overflow-x:auto;color:var(--text);margin-top:1.6rem}
+pre .c{color:var(--lo)} pre .p{color:var(--mint)}
+.callout{border-left:3px solid var(--amber);background:var(--amber-dim);padding:1rem 1.3rem;border-radius:0 8px 8px 0;margin-top:1.8rem;max-width:44rem;font-size:.97rem}
+.callout b{color:var(--hi)}
+.photo-frame{border:1px solid var(--line2);border-radius:10px;overflow:hidden;box-shadow:0 30px 80px -30px #000}
+
+footer{border-top:1px solid var(--line);padding:3rem 0 4rem;font-size:.88rem;color:var(--lo)}
+footer .wrap{display:grid;grid-template-columns:1.2fr 1fr;gap:2rem}
+footer h4{font-family:var(--mono);font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;color:var(--text);font-weight:500;margin-bottom:.6rem}
+footer p+p{margin-top:.6rem}
+@media(max-width:760px){footer .wrap{grid-template-columns:1fr}}
+
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
 
-<!-- NAV -->
-<nav>
-  <a class="nav-logo" href="#">VINYLTRON</a>
-  <ul class="nav-links">
-    <li><a href="#playback">Playback</a></li>
-    <li><a href="#idle">Idle modes</a></li>
-    <li><a href="#hardware">Hardware</a></li>
-    <li><a href="#install">Install</a></li>
-    <li><a href="https://github.com/emuck/vinyltron">GitHub ↗</a></li>
-  </ul>
+<nav class="top" aria-label="Primary">
+  <div class="wrap">
+    <a href="#" aria-label="Vinyltron, top of page"><!--wm:nav:begin--><svg class="wm wm-nav" viewBox="0 0 46 8" role="img" aria-label="Vinyltron" focusable="false"><g class="off"><circle cx="0.5" cy="0.5" r=".36"/><circle cx="1.5" cy="0.5" r=".36"/><circle cx="2.5" cy="0.5" r=".36"/><circle cx="3.5" cy="0.5" r=".36"/><circle cx="4.5" cy="0.5" r=".36"/><circle cx="5.5" cy="0.5" r=".36"/><circle cx="6.5" cy="0.5" r=".36"/><circle cx="7.5" cy="0.5" r=".36"/><circle cx="8.5" cy="0.5" r=".36"/><circle cx="9.5" cy="0.5" r=".36"/><circle cx="10.5" cy="0.5" r=".36"/><circle cx="11.5" cy="0.5" r=".36"/><circle cx="12.5" cy="0.5" r=".36"/><circle cx="13.5" cy="0.5" r=".36"/><circle cx="14.5" cy="0.5" r=".36"/><circle cx="15.5" cy="0.5" r=".36"/><circle cx="16.5" cy="0.5" r=".36"/><circle cx="17.5" cy="0.5" r=".36"/><circle cx="18.5" cy="0.5" r=".36"/><circle cx="19.5" cy="0.5" r=".36"/><circle cx="20.5" cy="0.5" r=".36"/><circle cx="21.5" cy="0.5" r=".36"/><circle cx="22.5" cy="0.5" r=".36"/><circle cx="23.5" cy="0.5" r=".36"/><circle cx="24.5" cy="0.5" r=".36"/><circle cx="25.5" cy="0.5" r=".36"/><circle cx="26.5" cy="0.5" r=".36"/><circle cx="27.5" cy="0.5" r=".36"/><circle cx="28.5" cy="0.5" r=".36"/><circle cx="29.5" cy="0.5" r=".36"/><circle cx="30.5" cy="0.5" r=".36"/><circle cx="31.5" cy="0.5" r=".36"/><circle cx="32.5" cy="0.5" r=".36"/><circle cx="33.5" cy="0.5" r=".36"/><circle cx="34.5" cy="0.5" r=".36"/><circle cx="35.5" cy="0.5" r=".36"/><circle cx="36.5" cy="0.5" r=".36"/><circle cx="37.5" cy="0.5" r=".36"/><circle cx="38.5" cy="0.5" r=".36"/><circle cx="39.5" cy="0.5" r=".36"/><circle cx="40.5" cy="0.5" r=".36"/><circle cx="41.5" cy="0.5" r=".36"/><circle cx="42.5" cy="0.5" r=".36"/><circle cx="43.5" cy="0.5" r=".36"/><circle cx="44.5" cy="0.5" r=".36"/><circle cx="45.5" cy="0.5" r=".36"/><circle cx="0.5" cy="1.5" r=".36"/><circle cx="2.5" cy="1.5" r=".36"/><circle cx="3.5" cy="1.5" r=".36"/><circle cx="5.5" cy="1.5" r=".36"/><circle cx="6.5" cy="1.5" r=".36"/><circle cx="10.5" cy="1.5" r=".36"/><circle cx="12.5" cy="1.5" r=".36"/><circle cx="13.5" cy="1.5" r=".36"/><circle cx="15.5" cy="1.5" r=".36"/><circle cx="17.5" cy="1.5" r=".36"/><circle cx="18.5" cy="1.5" r=".36"/><circle cx="20.5" cy="1.5" r=".36"/><circle cx="22.5" cy="1.5" r=".36"/><circle cx="23.5" cy="1.5" r=".36"/><circle cx="24.5" cy="1.5" r=".36"/><circle cx="25.5" cy="1.5" r=".36"/><circle cx="34.5" cy="1.5" r=".36"/><circle cx="35.5" cy="1.5" r=".36"/><circle cx="36.5" cy="1.5" r=".36"/><circle cx="39.5" cy="1.5" r=".36"/><circle cx="40.5" cy="1.5" r=".36"/><circle cx="42.5" cy="1.5" r=".36"/><circle cx="43.5" cy="1.5" r=".36"/><circle cx="45.5" cy="1.5" r=".36"/><circle cx="0.5" cy="2.5" r=".36"/><circle cx="2.5" cy="2.5" r=".36"/><circle cx="3.5" cy="2.5" r=".36"/><circle cx="5.5" cy="2.5" r=".36"/><circle cx="6.5" cy="2.5" r=".36"/><circle cx="7.5" cy="2.5" r=".36"/><circle cx="9.5" cy="2.5" r=".36"/><circle cx="10.5" cy="2.5" r=".36"/><circle cx="13.5" cy="2.5" r=".36"/><circle cx="15.5" cy="2.5" r=".36"/><circle cx="17.5" cy="2.5" r=".36"/><circle cx="18.5" cy="2.5" r=".36"/><circle cx="20.5" cy="2.5" r=".36"/><circle cx="22.5" cy="2.5" r=".36"/><circle cx="23.5" cy="2.5" r=".36"/><circle cx="24.5" cy="2.5" r=".36"/><circle cx="25.5" cy="2.5" r=".36"/><circle cx="26.5" cy="2.5" r=".36"/><circle cx="27.5" cy="2.5" r=".36"/><circle cx="29.5" cy="2.5" r=".36"/><circle cx="30.5" cy="2.5" r=".36"/><circle cx="32.5" cy="2.5" r=".36"/><circle cx="33.5" cy="2.5" r=".36"/><circle cx="35.5" cy="2.5" r=".36"/><circle cx="37.5" cy="2.5" r=".36"/><circle cx="38.5" cy="2.5" r=".36"/><circle cx="40.5" cy="2.5" r=".36"/><circle cx="43.5" cy="2.5" r=".36"/><circle cx="45.5" cy="2.5" r=".36"/><circle cx="0.5" cy="3.5" r=".36"/><circle cx="2.5" cy="3.5" r=".36"/><circle cx="3.5" cy="3.5" r=".36"/><circle cx="5.5" cy="3.5" r=".36"/><circle cx="6.5" cy="3.5" r=".36"/><circle cx="7.5" cy="3.5" r=".36"/><circle cx="9.5" cy="3.5" r=".36"/><circle cx="10.5" cy="3.5" r=".36"/><circle cx="13.5" cy="3.5" r=".36"/><circle cx="15.5" cy="3.5" r=".36"/><circle cx="17.5" cy="3.5" r=".36"/><circle cx="18.5" cy="3.5" r=".36"/><circle cx="20.5" cy="3.5" r=".36"/><circle cx="22.5" cy="3.5" r=".36"/><circle cx="23.5" cy="3.5" r=".36"/><circle cx="24.5" cy="3.5" r=".36"/><circle cx="25.5" cy="3.5" r=".36"/><circle cx="26.5" cy="3.5" r=".36"/><circle cx="27.5" cy="3.5" r=".36"/><circle cx="29.5" cy="3.5" r=".36"/><circle cx="30.5" cy="3.5" r=".36"/><circle cx="32.5" cy="3.5" r=".36"/><circle cx="33.5" cy="3.5" r=".36"/><circle cx="35.5" cy="3.5" r=".36"/><circle cx="37.5" cy="3.5" r=".36"/><circle cx="38.5" cy="3.5" r=".36"/><circle cx="40.5" cy="3.5" r=".36"/><circle cx="43.5" cy="3.5" r=".36"/><circle cx="45.5" cy="3.5" r=".36"/><circle cx="0.5" cy="4.5" r=".36"/><circle cx="2.5" cy="4.5" r=".36"/><circle cx="3.5" cy="4.5" r=".36"/><circle cx="5.5" cy="4.5" r=".36"/><circle cx="6.5" cy="4.5" r=".36"/><circle cx="7.5" cy="4.5" r=".36"/><circle cx="9.5" cy="4.5" r=".36"/><circle cx="10.5" cy="4.5" r=".36"/><circle cx="12.5" cy="4.5" r=".36"/><circle cx="15.5" cy="4.5" r=".36"/><circle cx="16.5" cy="4.5" r=".36"/><circle cx="20.5" cy="4.5" r=".36"/><circle cx="22.5" cy="4.5" r=".36"/><circle cx="23.5" cy="4.5" r=".36"/><circle cx="24.5" cy="4.5" r=".36"/><circle cx="25.5" cy="4.5" r=".36"/><circle cx="26.5" cy="4.5" r=".36"/><circle cx="27.5" cy="4.5" r=".36"/><circle cx="29.5" cy="4.5" r=".36"/><circle cx="30.5" cy="4.5" r=".36"/><circle cx="34.5" cy="4.5" r=".36"/><circle cx="35.5" cy="4.5" r=".36"/><circle cx="37.5" cy="4.5" r=".36"/><circle cx="38.5" cy="4.5" r=".36"/><circle cx="40.5" cy="4.5" r=".36"/><circle cx="42.5" cy="4.5" r=".36"/><circle cx="45.5" cy="4.5" r=".36"/><circle cx="0.5" cy="5.5" r=".36"/><circle cx="1.5" cy="5.5" r=".36"/><circle cx="4.5" cy="5.5" r=".36"/><circle cx="5.5" cy="5.5" r=".36"/><circle cx="6.5" cy="5.5" r=".36"/><circle cx="7.5" cy="5.5" r=".36"/><circle cx="9.5" cy="5.5" r=".36"/><circle cx="10.5" cy="5.5" r=".36"/><circle cx="12.5" cy="5.5" r=".36"/><circle cx="15.5" cy="5.5" r=".36"/><circle cx="16.5" cy="5.5" r=".36"/><circle cx="17.5" cy="5.5" r=".36"/><circle cx="18.5" cy="5.5" r=".36"/><circle cx="20.5" cy="5.5" r=".36"/><circle cx="22.5" cy="5.5" r=".36"/><circle cx="23.5" cy="5.5" r=".36"/><circle cx="24.5" cy="5.5" r=".36"/><circle cx="25.5" cy="5.5" r=".36"/><circle cx="26.5" cy="5.5" r=".36"/><circle cx="27.5" cy="5.5" r=".36"/><circle cx="29.5" cy="5.5" r=".36"/><circle cx="30.5" cy="5.5" r=".36"/><circle cx="32.5" cy="5.5" r=".36"/><circle cx="33.5" cy="5.5" r=".36"/><circle cx="35.5" cy="5.5" r=".36"/><circle cx="37.5" cy="5.5" r=".36"/><circle cx="38.5" cy="5.5" r=".36"/><circle cx="40.5" cy="5.5" r=".36"/><circle cx="42.5" cy="5.5" r=".36"/><circle cx="45.5" cy="5.5" r=".36"/><circle cx="0.5" cy="6.5" r=".36"/><circle cx="1.5" cy="6.5" r=".36"/><circle cx="4.5" cy="6.5" r=".36"/><circle cx="5.5" cy="6.5" r=".36"/><circle cx="6.5" cy="6.5" r=".36"/><circle cx="10.5" cy="6.5" r=".36"/><circle cx="12.5" cy="6.5" r=".36"/><circle cx="13.5" cy="6.5" r=".36"/><circle cx="15.5" cy="6.5" r=".36"/><circle cx="19.5" cy="6.5" r=".36"/><circle cx="20.5" cy="6.5" r=".36"/><circle cx="21.5" cy="6.5" r=".36"/><circle cx="25.5" cy="6.5" r=".36"/><circle cx="26.5" cy="6.5" r=".36"/><circle cx="27.5" cy="6.5" r=".36"/><circle cx="29.5" cy="6.5" r=".36"/><circle cx="30.5" cy="6.5" r=".36"/><circle cx="32.5" cy="6.5" r=".36"/><circle cx="33.5" cy="6.5" r=".36"/><circle cx="35.5" cy="6.5" r=".36"/><circle cx="36.5" cy="6.5" r=".36"/><circle cx="39.5" cy="6.5" r=".36"/><circle cx="40.5" cy="6.5" r=".36"/><circle cx="42.5" cy="6.5" r=".36"/><circle cx="43.5" cy="6.5" r=".36"/><circle cx="45.5" cy="6.5" r=".36"/><circle cx="0.5" cy="7.5" r=".36"/><circle cx="1.5" cy="7.5" r=".36"/><circle cx="2.5" cy="7.5" r=".36"/><circle cx="3.5" cy="7.5" r=".36"/><circle cx="4.5" cy="7.5" r=".36"/><circle cx="5.5" cy="7.5" r=".36"/><circle cx="6.5" cy="7.5" r=".36"/><circle cx="7.5" cy="7.5" r=".36"/><circle cx="8.5" cy="7.5" r=".36"/><circle cx="9.5" cy="7.5" r=".36"/><circle cx="10.5" cy="7.5" r=".36"/><circle cx="11.5" cy="7.5" r=".36"/><circle cx="12.5" cy="7.5" r=".36"/><circle cx="13.5" cy="7.5" r=".36"/><circle cx="14.5" cy="7.5" r=".36"/><circle cx="15.5" cy="7.5" r=".36"/><circle cx="16.5" cy="7.5" r=".36"/><circle cx="17.5" cy="7.5" r=".36"/><circle cx="18.5" cy="7.5" r=".36"/><circle cx="19.5" cy="7.5" r=".36"/><circle cx="20.5" cy="7.5" r=".36"/><circle cx="21.5" cy="7.5" r=".36"/><circle cx="22.5" cy="7.5" r=".36"/><circle cx="23.5" cy="7.5" r=".36"/><circle cx="24.5" cy="7.5" r=".36"/><circle cx="25.5" cy="7.5" r=".36"/><circle cx="26.5" cy="7.5" r=".36"/><circle cx="27.5" cy="7.5" r=".36"/><circle cx="28.5" cy="7.5" r=".36"/><circle cx="29.5" cy="7.5" r=".36"/><circle cx="30.5" cy="7.5" r=".36"/><circle cx="31.5" cy="7.5" r=".36"/><circle cx="32.5" cy="7.5" r=".36"/><circle cx="33.5" cy="7.5" r=".36"/><circle cx="34.5" cy="7.5" r=".36"/><circle cx="35.5" cy="7.5" r=".36"/><circle cx="36.5" cy="7.5" r=".36"/><circle cx="37.5" cy="7.5" r=".36"/><circle cx="38.5" cy="7.5" r=".36"/><circle cx="39.5" cy="7.5" r=".36"/><circle cx="40.5" cy="7.5" r=".36"/><circle cx="41.5" cy="7.5" r=".36"/><circle cx="42.5" cy="7.5" r=".36"/><circle cx="43.5" cy="7.5" r=".36"/><circle cx="44.5" cy="7.5" r=".36"/><circle cx="45.5" cy="7.5" r=".36"/></g><g class="on"><circle cx="1.5" cy="1.5" r=".44"/><circle cx="4.5" cy="1.5" r=".44"/><circle cx="7.5" cy="1.5" r=".44"/><circle cx="8.5" cy="1.5" r=".44"/><circle cx="9.5" cy="1.5" r=".44"/><circle cx="11.5" cy="1.5" r=".44"/><circle cx="14.5" cy="1.5" r=".44"/><circle cx="16.5" cy="1.5" r=".44"/><circle cx="19.5" cy="1.5" r=".44"/><circle cx="21.5" cy="1.5" r=".44"/><circle cx="26.5" cy="1.5" r=".44"/><circle cx="27.5" cy="1.5" r=".44"/><circle cx="28.5" cy="1.5" r=".44"/><circle cx="29.5" cy="1.5" r=".44"/><circle cx="30.5" cy="1.5" r=".44"/><circle cx="31.5" cy="1.5" r=".44"/><circle cx="32.5" cy="1.5" r=".44"/><circle cx="33.5" cy="1.5" r=".44"/><circle cx="37.5" cy="1.5" r=".44"/><circle cx="38.5" cy="1.5" r=".44"/><circle cx="41.5" cy="1.5" r=".44"/><circle cx="44.5" cy="1.5" r=".44"/><circle cx="1.5" cy="2.5" r=".44"/><circle cx="4.5" cy="2.5" r=".44"/><circle cx="8.5" cy="2.5" r=".44"/><circle cx="11.5" cy="2.5" r=".44"/><circle cx="12.5" cy="2.5" r=".44"/><circle cx="14.5" cy="2.5" r=".44"/><circle cx="16.5" cy="2.5" r=".44"/><circle cx="19.5" cy="2.5" r=".44"/><circle cx="21.5" cy="2.5" r=".44"/><circle cx="28.5" cy="2.5" r=".44"/><circle cx="31.5" cy="2.5" r=".44"/><circle cx="34.5" cy="2.5" r=".44"/><circle cx="36.5" cy="2.5" r=".44"/><circle cx="39.5" cy="2.5" r=".44"/><circle cx="41.5" cy="2.5" r=".44"/><circle cx="42.5" cy="2.5" r=".44"/><circle cx="44.5" cy="2.5" r=".44"/><circle cx="1.5" cy="3.5" r=".44"/><circle cx="4.5" cy="3.5" r=".44"/><circle cx="8.5" cy="3.5" r=".44"/><circle cx="11.5" cy="3.5" r=".44"/><circle cx="12.5" cy="3.5" r=".44"/><circle cx="14.5" cy="3.5" r=".44"/><circle cx="16.5" cy="3.5" r=".44"/><circle cx="19.5" cy="3.5" r=".44"/><circle cx="21.5" cy="3.5" r=".44"/><circle cx="28.5" cy="3.5" r=".44"/><circle cx="31.5" cy="3.5" r=".44"/><circle cx="34.5" cy="3.5" r=".44"/><circle cx="36.5" cy="3.5" r=".44"/><circle cx="39.5" cy="3.5" r=".44"/><circle cx="41.5" cy="3.5" r=".44"/><circle cx="42.5" cy="3.5" r=".44"/><circle cx="44.5" cy="3.5" r=".44"/><circle cx="1.5" cy="4.5" r=".44"/><circle cx="4.5" cy="4.5" r=".44"/><circle cx="8.5" cy="4.5" r=".44"/><circle cx="11.5" cy="4.5" r=".44"/><circle cx="13.5" cy="4.5" r=".44"/><circle cx="14.5" cy="4.5" r=".44"/><circle cx="17.5" cy="4.5" r=".44"/><circle cx="18.5" cy="4.5" r=".44"/><circle cx="19.5" cy="4.5" r=".44"/><circle cx="21.5" cy="4.5" r=".44"/><circle cx="28.5" cy="4.5" r=".44"/><circle cx="31.5" cy="4.5" r=".44"/><circle cx="32.5" cy="4.5" r=".44"/><circle cx="33.5" cy="4.5" r=".44"/><circle cx="36.5" cy="4.5" r=".44"/><circle cx="39.5" cy="4.5" r=".44"/><circle cx="41.5" cy="4.5" r=".44"/><circle cx="43.5" cy="4.5" r=".44"/><circle cx="44.5" cy="4.5" r=".44"/><circle cx="2.5" cy="5.5" r=".44"/><circle cx="3.5" cy="5.5" r=".44"/><circle cx="8.5" cy="5.5" r=".44"/><circle cx="11.5" cy="5.5" r=".44"/><circle cx="13.5" cy="5.5" r=".44"/><circle cx="14.5" cy="5.5" r=".44"/><circle cx="19.5" cy="5.5" r=".44"/><circle cx="21.5" cy="5.5" r=".44"/><circle cx="28.5" cy="5.5" r=".44"/><circle cx="31.5" cy="5.5" r=".44"/><circle cx="34.5" cy="5.5" r=".44"/><circle cx="36.5" cy="5.5" r=".44"/><circle cx="39.5" cy="5.5" r=".44"/><circle cx="41.5" cy="5.5" r=".44"/><circle cx="43.5" cy="5.5" r=".44"/><circle cx="44.5" cy="5.5" r=".44"/><circle cx="2.5" cy="6.5" r=".44"/><circle cx="3.5" cy="6.5" r=".44"/><circle cx="7.5" cy="6.5" r=".44"/><circle cx="8.5" cy="6.5" r=".44"/><circle cx="9.5" cy="6.5" r=".44"/><circle cx="11.5" cy="6.5" r=".44"/><circle cx="14.5" cy="6.5" r=".44"/><circle cx="16.5" cy="6.5" r=".44"/><circle cx="17.5" cy="6.5" r=".44"/><circle cx="18.5" cy="6.5" r=".44"/><circle cx="22.5" cy="6.5" r=".44"/><circle cx="23.5" cy="6.5" r=".44"/><circle cx="24.5" cy="6.5" r=".44"/><circle cx="28.5" cy="6.5" r=".44"/><circle cx="31.5" cy="6.5" r=".44"/><circle cx="34.5" cy="6.5" r=".44"/><circle cx="37.5" cy="6.5" r=".44"/><circle cx="38.5" cy="6.5" r=".44"/><circle cx="41.5" cy="6.5" r=".44"/><circle cx="44.5" cy="6.5" r=".44"/></g></svg><!--wm:nav:end--></a>
+    <ul>
+      <li><a href="#playing"><b>A1</b>Playing</a></li>
+      <li><a href="#idle"><b>A2</b>Idle</a></li>
+      <li><a href="#globe"><b>B1</b>Globe</a></li>
+      <li><a href="#build"><b>B2</b>Build</a></li>
+      <li><a href="#install"><b>B3</b>Install</a></li>
+    </ul>
+    <a class="gh" href="https://github.com/emuck/vinyltron">GitHub ↗</a>
+  </div>
 </nav>
 
-<!-- HERO -->
-<div class="hero">
-  <div class="hero-text">
-    <p class="eyebrow">Open source · Raspberry Pi · Volumio</p>
-    <h1>Album art.<br>On <em>4,096 LEDs</em>.<br>For the cost<br>of the parts.</h1>
-    <p class="hero-sub">
-      Vinyltron is an open-source Volumio plugin that drives a 64×64 RGB LED matrix.
-      Live album art while music plays. Live weather, generative screensavers, and
-      your own photos when it doesn't.
-    </p>
-    <div class="hero-proof">
-      <span class="proof-chip"><span class="dot"></span>Free &amp; open source</span>
-      <span class="proof-chip"><span class="dot"></span>No subscription. Ever.</span>
-      <span class="proof-chip"><span class="dot"></span>~$60–80 in parts*</span>
-    </div>
-    <div class="cta-row">
-      <a class="btn btn-primary" href="https://github.com/emuck/vinyltron/releases/latest">↓ Download latest release</a>
-      <a class="btn btn-ghost" href="https://github.com/emuck/vinyltron/blob/main/docs/install.md">Install guide</a>
-    </div>
-  </div>
-  <div class="hero-media">
-    <img
-      src="docs/images/vinyltron.jpg"
-      alt="Vinyltron glowing inside a media cabinet alongside high-end audio equipment">
-  </div>
-</div>
-
-<!-- MARQUEE -->
-<div class="marquee-band">
-  <p class="marquee-label">Display modes</p>
-  <div class="marquee-track">
-    <div class="marquee-frame photo"><img src="docs/images/vinyltron-playing.jpg"       alt="Dark Side of the Moon"></div>
-    <div class="marquee-frame">      <img src="docs/images/screenshot-weather-day.png"  alt="Weather — clear day"></div>
-    <div class="marquee-frame">      <img src="docs/images/screenshot-brians-brain.png" alt="Brian's Brain screensaver"></div>
-    <div class="marquee-frame photo"><img src="docs/images/vinyltron-weather-night.jpg"  alt="Weather — night on hardware"></div>
-    <div class="marquee-frame">      <img src="docs/images/screenshot-gray-scott.png"   alt="Gray-Scott reaction diffusion"></div>
-    <div class="marquee-frame">      <img src="docs/images/screenshot-weather-aqi.png"  alt="Weather — AQI"></div>
-    <!-- duplicate for seamless loop -->
-    <div class="marquee-frame photo"><img src="docs/images/vinyltron-playing.jpg"       alt="Dark Side of the Moon"></div>
-    <div class="marquee-frame">      <img src="docs/images/screenshot-weather-day.png"  alt="Weather — clear day"></div>
-    <div class="marquee-frame">      <img src="docs/images/screenshot-brians-brain.png" alt="Brian's Brain screensaver"></div>
-    <div class="marquee-frame photo"><img src="docs/images/vinyltron-weather-night.jpg"  alt="Weather — night on hardware"></div>
-    <div class="marquee-frame">      <img src="docs/images/screenshot-gray-scott.png"   alt="Gray-Scott reaction diffusion"></div>
-    <div class="marquee-frame">      <img src="docs/images/screenshot-weather-aqi.png"  alt="Weather — AQI"></div>
-  </div>
-</div>
-
-<!-- WHAT IS THE MATRIX -->
-<div class="matrix-band">
-  <div class="matrix-inner">
-    <p class="tag">The display</p>
-    <h2 class="title">4,096 individually addressable LEDs.</h2>
-    <p class="body-text">
-      A 64×64 HUB75 RGB LED matrix is a grid of 4,096 LEDs — each one driven
-      independently, each capable of displaying any of 16.7 million colors at full
-      PWM brightness control. The same HUB75 protocol drives LED walls at concerts
-      and sports arenas, scaled down to a 7.5-inch panel that sits on a shelf or
-      tucks inside a cabinet. At a few meters, the pixel grid blends into
-      a continuous image.
-    </p>
-
-    <div class="matrix-stats">
-      <div class="stat">
-        <div class="stat-num">4,096</div>
-        <div class="stat-label">Individually addressable LEDs</div>
-        <div class="stat-sub">64 columns × 64 rows</div>
-      </div>
-      <div class="stat">
-        <div class="stat-num">16.7M</div>
-        <div class="stat-label">Colors per pixel</div>
-        <div class="stat-sub">Full 24-bit RGB via PWM</div>
-      </div>
-      <div class="stat">
-        <div class="stat-num">7.5″</div>
-        <div class="stat-label">Square panel</div>
-        <div class="stat-sub">192 × 192 mm · P3 pitch</div>
-      </div>
-      <div class="stat">
-        <div class="stat-num">HUB75</div>
-        <div class="stat-label">Industry-standard protocol</div>
-        <div class="stat-sub">The same interface as stadium LED walls</div>
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- PLAYBACK -->
-<section id="playback" class="section">
-  <div class="split">
-    <div class="media-wrap glow-blue">
-      <img
-        src="docs/images/vinyltron-playing.jpg"
-        alt="Dark Side of the Moon filling the LED matrix, DSD64 format badge in the upper left">
-    </div>
+<header class="hero">
+  <div class="wrap hero-grid">
     <div>
-      <p class="tag">Live playback</p>
-      <h2 class="title">Your music.<br>On the wall.<br>In real time.</h2>
-      <p class="body-text">
-        Vinyltron follows Volumio's pushState event stream — no polling loop.
-        Track changes appear on the next render cycle. When playback stops,
-        it transitions to whatever idle mode you've chosen.
-      </p>
-      <ul class="feature-bullets">
-        <li>Album art resized and cropped to fill the 64×64 display</li>
-        <li>Optional progress bar with configurable height and RGB color</li>
-        <li>Format badge: DSD64, DSD128, 24/96, 16/44.1, MP3, AAC, FLAC, and more</li>
-        <li>Handles pause, stop, track change, and reconnect — no stale art flashing</li>
-        <li>Starts automatically on boot — no manual restart needed</li>
+      <p class="eyebrow"><b>Volumio plugin</b> · Raspberry Pi 3B · 64×64 HUB75 · MIT</p>
+      <h1><!--wm:hero:begin--><svg class="wm wm-hero" viewBox="0 0 50 12" role="img" aria-label="Vinyltron" focusable="false"><g class="off"><circle cx="0.5" cy="0.5" r=".36"/><circle cx="1.5" cy="0.5" r=".36"/><circle cx="2.5" cy="0.5" r=".36"/><circle cx="3.5" cy="0.5" r=".36"/><circle cx="4.5" cy="0.5" r=".36"/><circle cx="5.5" cy="0.5" r=".36"/><circle cx="6.5" cy="0.5" r=".36"/><circle cx="7.5" cy="0.5" r=".36"/><circle cx="8.5" cy="0.5" r=".36"/><circle cx="9.5" cy="0.5" r=".36"/><circle cx="10.5" cy="0.5" r=".36"/><circle cx="11.5" cy="0.5" r=".36"/><circle cx="12.5" cy="0.5" r=".36"/><circle cx="13.5" cy="0.5" r=".36"/><circle cx="14.5" cy="0.5" r=".36"/><circle cx="15.5" cy="0.5" r=".36"/><circle cx="16.5" cy="0.5" r=".36"/><circle cx="17.5" cy="0.5" r=".36"/><circle cx="18.5" cy="0.5" r=".36"/><circle cx="19.5" cy="0.5" r=".36"/><circle cx="20.5" cy="0.5" r=".36"/><circle cx="21.5" cy="0.5" r=".36"/><circle cx="22.5" cy="0.5" r=".36"/><circle cx="23.5" cy="0.5" r=".36"/><circle cx="24.5" cy="0.5" r=".36"/><circle cx="25.5" cy="0.5" r=".36"/><circle cx="26.5" cy="0.5" r=".36"/><circle cx="27.5" cy="0.5" r=".36"/><circle cx="28.5" cy="0.5" r=".36"/><circle cx="29.5" cy="0.5" r=".36"/><circle cx="30.5" cy="0.5" r=".36"/><circle cx="31.5" cy="0.5" r=".36"/><circle cx="32.5" cy="0.5" r=".36"/><circle cx="33.5" cy="0.5" r=".36"/><circle cx="34.5" cy="0.5" r=".36"/><circle cx="35.5" cy="0.5" r=".36"/><circle cx="36.5" cy="0.5" r=".36"/><circle cx="37.5" cy="0.5" r=".36"/><circle cx="38.5" cy="0.5" r=".36"/><circle cx="39.5" cy="0.5" r=".36"/><circle cx="40.5" cy="0.5" r=".36"/><circle cx="41.5" cy="0.5" r=".36"/><circle cx="42.5" cy="0.5" r=".36"/><circle cx="43.5" cy="0.5" r=".36"/><circle cx="44.5" cy="0.5" r=".36"/><circle cx="45.5" cy="0.5" r=".36"/><circle cx="46.5" cy="0.5" r=".36"/><circle cx="47.5" cy="0.5" r=".36"/><circle cx="48.5" cy="0.5" r=".36"/><circle cx="49.5" cy="0.5" r=".36"/><circle cx="0.5" cy="1.5" r=".36"/><circle cx="1.5" cy="1.5" r=".36"/><circle cx="2.5" cy="1.5" r=".36"/><circle cx="3.5" cy="1.5" r=".36"/><circle cx="4.5" cy="1.5" r=".36"/><circle cx="5.5" cy="1.5" r=".36"/><circle cx="6.5" cy="1.5" r=".36"/><circle cx="7.5" cy="1.5" r=".36"/><circle cx="8.5" cy="1.5" r=".36"/><circle cx="9.5" cy="1.5" r=".36"/><circle cx="10.5" cy="1.5" r=".36"/><circle cx="11.5" cy="1.5" r=".36"/><circle cx="12.5" cy="1.5" r=".36"/><circle cx="13.5" cy="1.5" r=".36"/><circle cx="14.5" cy="1.5" r=".36"/><circle cx="15.5" cy="1.5" r=".36"/><circle cx="16.5" cy="1.5" r=".36"/><circle cx="17.5" cy="1.5" r=".36"/><circle cx="18.5" cy="1.5" r=".36"/><circle cx="19.5" cy="1.5" r=".36"/><circle cx="20.5" cy="1.5" r=".36"/><circle cx="21.5" cy="1.5" r=".36"/><circle cx="22.5" cy="1.5" r=".36"/><circle cx="23.5" cy="1.5" r=".36"/><circle cx="24.5" cy="1.5" r=".36"/><circle cx="25.5" cy="1.5" r=".36"/><circle cx="26.5" cy="1.5" r=".36"/><circle cx="27.5" cy="1.5" r=".36"/><circle cx="28.5" cy="1.5" r=".36"/><circle cx="29.5" cy="1.5" r=".36"/><circle cx="30.5" cy="1.5" r=".36"/><circle cx="31.5" cy="1.5" r=".36"/><circle cx="32.5" cy="1.5" r=".36"/><circle cx="33.5" cy="1.5" r=".36"/><circle cx="34.5" cy="1.5" r=".36"/><circle cx="35.5" cy="1.5" r=".36"/><circle cx="36.5" cy="1.5" r=".36"/><circle cx="37.5" cy="1.5" r=".36"/><circle cx="38.5" cy="1.5" r=".36"/><circle cx="39.5" cy="1.5" r=".36"/><circle cx="40.5" cy="1.5" r=".36"/><circle cx="41.5" cy="1.5" r=".36"/><circle cx="42.5" cy="1.5" r=".36"/><circle cx="43.5" cy="1.5" r=".36"/><circle cx="44.5" cy="1.5" r=".36"/><circle cx="45.5" cy="1.5" r=".36"/><circle cx="46.5" cy="1.5" r=".36"/><circle cx="47.5" cy="1.5" r=".36"/><circle cx="48.5" cy="1.5" r=".36"/><circle cx="49.5" cy="1.5" r=".36"/><circle cx="0.5" cy="2.5" r=".36"/><circle cx="1.5" cy="2.5" r=".36"/><circle cx="2.5" cy="2.5" r=".36"/><circle cx="3.5" cy="2.5" r=".36"/><circle cx="4.5" cy="2.5" r=".36"/><circle cx="5.5" cy="2.5" r=".36"/><circle cx="6.5" cy="2.5" r=".36"/><circle cx="7.5" cy="2.5" r=".36"/><circle cx="8.5" cy="2.5" r=".36"/><circle cx="9.5" cy="2.5" r=".36"/><circle cx="10.5" cy="2.5" r=".36"/><circle cx="11.5" cy="2.5" r=".36"/><circle cx="12.5" cy="2.5" r=".36"/><circle cx="13.5" cy="2.5" r=".36"/><circle cx="14.5" cy="2.5" r=".36"/><circle cx="15.5" cy="2.5" r=".36"/><circle cx="16.5" cy="2.5" r=".36"/><circle cx="17.5" cy="2.5" r=".36"/><circle cx="18.5" cy="2.5" r=".36"/><circle cx="19.5" cy="2.5" r=".36"/><circle cx="20.5" cy="2.5" r=".36"/><circle cx="21.5" cy="2.5" r=".36"/><circle cx="22.5" cy="2.5" r=".36"/><circle cx="23.5" cy="2.5" r=".36"/><circle cx="24.5" cy="2.5" r=".36"/><circle cx="25.5" cy="2.5" r=".36"/><circle cx="26.5" cy="2.5" r=".36"/><circle cx="27.5" cy="2.5" r=".36"/><circle cx="28.5" cy="2.5" r=".36"/><circle cx="29.5" cy="2.5" r=".36"/><circle cx="30.5" cy="2.5" r=".36"/><circle cx="31.5" cy="2.5" r=".36"/><circle cx="32.5" cy="2.5" r=".36"/><circle cx="33.5" cy="2.5" r=".36"/><circle cx="34.5" cy="2.5" r=".36"/><circle cx="35.5" cy="2.5" r=".36"/><circle cx="36.5" cy="2.5" r=".36"/><circle cx="37.5" cy="2.5" r=".36"/><circle cx="38.5" cy="2.5" r=".36"/><circle cx="39.5" cy="2.5" r=".36"/><circle cx="40.5" cy="2.5" r=".36"/><circle cx="41.5" cy="2.5" r=".36"/><circle cx="42.5" cy="2.5" r=".36"/><circle cx="43.5" cy="2.5" r=".36"/><circle cx="44.5" cy="2.5" r=".36"/><circle cx="45.5" cy="2.5" r=".36"/><circle cx="46.5" cy="2.5" r=".36"/><circle cx="47.5" cy="2.5" r=".36"/><circle cx="48.5" cy="2.5" r=".36"/><circle cx="49.5" cy="2.5" r=".36"/><circle cx="0.5" cy="3.5" r=".36"/><circle cx="1.5" cy="3.5" r=".36"/><circle cx="2.5" cy="3.5" r=".36"/><circle cx="4.5" cy="3.5" r=".36"/><circle cx="5.5" cy="3.5" r=".36"/><circle cx="7.5" cy="3.5" r=".36"/><circle cx="8.5" cy="3.5" r=".36"/><circle cx="12.5" cy="3.5" r=".36"/><circle cx="14.5" cy="3.5" r=".36"/><circle cx="15.5" cy="3.5" r=".36"/><circle cx="17.5" cy="3.5" r=".36"/><circle cx="19.5" cy="3.5" r=".36"/><circle cx="20.5" cy="3.5" r=".36"/><circle cx="22.5" cy="3.5" r=".36"/><circle cx="24.5" cy="3.5" r=".36"/><circle cx="25.5" cy="3.5" r=".36"/><circle cx="26.5" cy="3.5" r=".36"/><circle cx="27.5" cy="3.5" r=".36"/><circle cx="36.5" cy="3.5" r=".36"/><circle cx="37.5" cy="3.5" r=".36"/><circle cx="38.5" cy="3.5" r=".36"/><circle cx="41.5" cy="3.5" r=".36"/><circle cx="42.5" cy="3.5" r=".36"/><circle cx="44.5" cy="3.5" r=".36"/><circle cx="45.5" cy="3.5" r=".36"/><circle cx="47.5" cy="3.5" r=".36"/><circle cx="48.5" cy="3.5" r=".36"/><circle cx="49.5" cy="3.5" r=".36"/><circle cx="0.5" cy="4.5" r=".36"/><circle cx="1.5" cy="4.5" r=".36"/><circle cx="2.5" cy="4.5" r=".36"/><circle cx="4.5" cy="4.5" r=".36"/><circle cx="5.5" cy="4.5" r=".36"/><circle cx="7.5" cy="4.5" r=".36"/><circle cx="8.5" cy="4.5" r=".36"/><circle cx="9.5" cy="4.5" r=".36"/><circle cx="11.5" cy="4.5" r=".36"/><circle cx="12.5" cy="4.5" r=".36"/><circle cx="15.5" cy="4.5" r=".36"/><circle cx="17.5" cy="4.5" r=".36"/><circle cx="19.5" cy="4.5" r=".36"/><circle cx="20.5" cy="4.5" r=".36"/><circle cx="22.5" cy="4.5" r=".36"/><circle cx="24.5" cy="4.5" r=".36"/><circle cx="25.5" cy="4.5" r=".36"/><circle cx="26.5" cy="4.5" r=".36"/><circle cx="27.5" cy="4.5" r=".36"/><circle cx="28.5" cy="4.5" r=".36"/><circle cx="29.5" cy="4.5" r=".36"/><circle cx="31.5" cy="4.5" r=".36"/><circle cx="32.5" cy="4.5" r=".36"/><circle cx="34.5" cy="4.5" r=".36"/><circle cx="35.5" cy="4.5" r=".36"/><circle cx="37.5" cy="4.5" r=".36"/><circle cx="39.5" cy="4.5" r=".36"/><circle cx="40.5" cy="4.5" r=".36"/><circle cx="42.5" cy="4.5" r=".36"/><circle cx="45.5" cy="4.5" r=".36"/><circle cx="47.5" cy="4.5" r=".36"/><circle cx="48.5" cy="4.5" r=".36"/><circle cx="49.5" cy="4.5" r=".36"/><circle cx="0.5" cy="5.5" r=".36"/><circle cx="1.5" cy="5.5" r=".36"/><circle cx="2.5" cy="5.5" r=".36"/><circle cx="4.5" cy="5.5" r=".36"/><circle cx="5.5" cy="5.5" r=".36"/><circle cx="7.5" cy="5.5" r=".36"/><circle cx="8.5" cy="5.5" r=".36"/><circle cx="9.5" cy="5.5" r=".36"/><circle cx="11.5" cy="5.5" r=".36"/><circle cx="12.5" cy="5.5" r=".36"/><circle cx="15.5" cy="5.5" r=".36"/><circle cx="17.5" cy="5.5" r=".36"/><circle cx="19.5" cy="5.5" r=".36"/><circle cx="20.5" cy="5.5" r=".36"/><circle cx="22.5" cy="5.5" r=".36"/><circle cx="24.5" cy="5.5" r=".36"/><circle cx="25.5" cy="5.5" r=".36"/><circle cx="26.5" cy="5.5" r=".36"/><circle cx="27.5" cy="5.5" r=".36"/><circle cx="28.5" cy="5.5" r=".36"/><circle cx="29.5" cy="5.5" r=".36"/><circle cx="31.5" cy="5.5" r=".36"/><circle cx="32.5" cy="5.5" r=".36"/><circle cx="34.5" cy="5.5" r=".36"/><circle cx="35.5" cy="5.5" r=".36"/><circle cx="37.5" cy="5.5" r=".36"/><circle cx="39.5" cy="5.5" r=".36"/><circle cx="40.5" cy="5.5" r=".36"/><circle cx="42.5" cy="5.5" r=".36"/><circle cx="45.5" cy="5.5" r=".36"/><circle cx="47.5" cy="5.5" r=".36"/><circle cx="48.5" cy="5.5" r=".36"/><circle cx="49.5" cy="5.5" r=".36"/><circle cx="0.5" cy="6.5" r=".36"/><circle cx="1.5" cy="6.5" r=".36"/><circle cx="2.5" cy="6.5" r=".36"/><circle cx="4.5" cy="6.5" r=".36"/><circle cx="5.5" cy="6.5" r=".36"/><circle cx="7.5" cy="6.5" r=".36"/><circle cx="8.5" cy="6.5" r=".36"/><circle cx="9.5" cy="6.5" r=".36"/><circle cx="11.5" cy="6.5" r=".36"/><circle cx="12.5" cy="6.5" r=".36"/><circle cx="14.5" cy="6.5" r=".36"/><circle cx="17.5" cy="6.5" r=".36"/><circle cx="18.5" cy="6.5" r=".36"/><circle cx="22.5" cy="6.5" r=".36"/><circle cx="24.5" cy="6.5" r=".36"/><circle cx="25.5" cy="6.5" r=".36"/><circle cx="26.5" cy="6.5" r=".36"/><circle cx="27.5" cy="6.5" r=".36"/><circle cx="28.5" cy="6.5" r=".36"/><circle cx="29.5" cy="6.5" r=".36"/><circle cx="31.5" cy="6.5" r=".36"/><circle cx="32.5" cy="6.5" r=".36"/><circle cx="36.5" cy="6.5" r=".36"/><circle cx="37.5" cy="6.5" r=".36"/><circle cx="39.5" cy="6.5" r=".36"/><circle cx="40.5" cy="6.5" r=".36"/><circle cx="42.5" cy="6.5" r=".36"/><circle cx="44.5" cy="6.5" r=".36"/><circle cx="47.5" cy="6.5" r=".36"/><circle cx="48.5" cy="6.5" r=".36"/><circle cx="49.5" cy="6.5" r=".36"/><circle cx="0.5" cy="7.5" r=".36"/><circle cx="1.5" cy="7.5" r=".36"/><circle cx="2.5" cy="7.5" r=".36"/><circle cx="3.5" cy="7.5" r=".36"/><circle cx="6.5" cy="7.5" r=".36"/><circle cx="7.5" cy="7.5" r=".36"/><circle cx="8.5" cy="7.5" r=".36"/><circle cx="9.5" cy="7.5" r=".36"/><circle cx="11.5" cy="7.5" r=".36"/><circle cx="12.5" cy="7.5" r=".36"/><circle cx="14.5" cy="7.5" r=".36"/><circle cx="17.5" cy="7.5" r=".36"/><circle cx="18.5" cy="7.5" r=".36"/><circle cx="19.5" cy="7.5" r=".36"/><circle cx="20.5" cy="7.5" r=".36"/><circle cx="22.5" cy="7.5" r=".36"/><circle cx="24.5" cy="7.5" r=".36"/><circle cx="25.5" cy="7.5" r=".36"/><circle cx="26.5" cy="7.5" r=".36"/><circle cx="27.5" cy="7.5" r=".36"/><circle cx="28.5" cy="7.5" r=".36"/><circle cx="29.5" cy="7.5" r=".36"/><circle cx="31.5" cy="7.5" r=".36"/><circle cx="32.5" cy="7.5" r=".36"/><circle cx="34.5" cy="7.5" r=".36"/><circle cx="35.5" cy="7.5" r=".36"/><circle cx="37.5" cy="7.5" r=".36"/><circle cx="39.5" cy="7.5" r=".36"/><circle cx="40.5" cy="7.5" r=".36"/><circle cx="42.5" cy="7.5" r=".36"/><circle cx="44.5" cy="7.5" r=".36"/><circle cx="47.5" cy="7.5" r=".36"/><circle cx="48.5" cy="7.5" r=".36"/><circle cx="49.5" cy="7.5" r=".36"/><circle cx="0.5" cy="8.5" r=".36"/><circle cx="1.5" cy="8.5" r=".36"/><circle cx="2.5" cy="8.5" r=".36"/><circle cx="3.5" cy="8.5" r=".36"/><circle cx="6.5" cy="8.5" r=".36"/><circle cx="7.5" cy="8.5" r=".36"/><circle cx="8.5" cy="8.5" r=".36"/><circle cx="12.5" cy="8.5" r=".36"/><circle cx="14.5" cy="8.5" r=".36"/><circle cx="15.5" cy="8.5" r=".36"/><circle cx="17.5" cy="8.5" r=".36"/><circle cx="21.5" cy="8.5" r=".36"/><circle cx="22.5" cy="8.5" r=".36"/><circle cx="23.5" cy="8.5" r=".36"/><circle cx="27.5" cy="8.5" r=".36"/><circle cx="28.5" cy="8.5" r=".36"/><circle cx="29.5" cy="8.5" r=".36"/><circle cx="31.5" cy="8.5" r=".36"/><circle cx="32.5" cy="8.5" r=".36"/><circle cx="34.5" cy="8.5" r=".36"/><circle cx="35.5" cy="8.5" r=".36"/><circle cx="37.5" cy="8.5" r=".36"/><circle cx="38.5" cy="8.5" r=".36"/><circle cx="41.5" cy="8.5" r=".36"/><circle cx="42.5" cy="8.5" r=".36"/><circle cx="44.5" cy="8.5" r=".36"/><circle cx="45.5" cy="8.5" r=".36"/><circle cx="47.5" cy="8.5" r=".36"/><circle cx="48.5" cy="8.5" r=".36"/><circle cx="49.5" cy="8.5" r=".36"/><circle cx="0.5" cy="9.5" r=".36"/><circle cx="1.5" cy="9.5" r=".36"/><circle cx="2.5" cy="9.5" r=".36"/><circle cx="3.5" cy="9.5" r=".36"/><circle cx="4.5" cy="9.5" r=".36"/><circle cx="5.5" cy="9.5" r=".36"/><circle cx="6.5" cy="9.5" r=".36"/><circle cx="7.5" cy="9.5" r=".36"/><circle cx="8.5" cy="9.5" r=".36"/><circle cx="9.5" cy="9.5" r=".36"/><circle cx="10.5" cy="9.5" r=".36"/><circle cx="11.5" cy="9.5" r=".36"/><circle cx="12.5" cy="9.5" r=".36"/><circle cx="13.5" cy="9.5" r=".36"/><circle cx="14.5" cy="9.5" r=".36"/><circle cx="15.5" cy="9.5" r=".36"/><circle cx="16.5" cy="9.5" r=".36"/><circle cx="17.5" cy="9.5" r=".36"/><circle cx="18.5" cy="9.5" r=".36"/><circle cx="19.5" cy="9.5" r=".36"/><circle cx="20.5" cy="9.5" r=".36"/><circle cx="21.5" cy="9.5" r=".36"/><circle cx="22.5" cy="9.5" r=".36"/><circle cx="23.5" cy="9.5" r=".36"/><circle cx="24.5" cy="9.5" r=".36"/><circle cx="25.5" cy="9.5" r=".36"/><circle cx="26.5" cy="9.5" r=".36"/><circle cx="27.5" cy="9.5" r=".36"/><circle cx="28.5" cy="9.5" r=".36"/><circle cx="29.5" cy="9.5" r=".36"/><circle cx="30.5" cy="9.5" r=".36"/><circle cx="31.5" cy="9.5" r=".36"/><circle cx="32.5" cy="9.5" r=".36"/><circle cx="33.5" cy="9.5" r=".36"/><circle cx="34.5" cy="9.5" r=".36"/><circle cx="35.5" cy="9.5" r=".36"/><circle cx="36.5" cy="9.5" r=".36"/><circle cx="37.5" cy="9.5" r=".36"/><circle cx="38.5" cy="9.5" r=".36"/><circle cx="39.5" cy="9.5" r=".36"/><circle cx="40.5" cy="9.5" r=".36"/><circle cx="41.5" cy="9.5" r=".36"/><circle cx="42.5" cy="9.5" r=".36"/><circle cx="43.5" cy="9.5" r=".36"/><circle cx="44.5" cy="9.5" r=".36"/><circle cx="45.5" cy="9.5" r=".36"/><circle cx="46.5" cy="9.5" r=".36"/><circle cx="47.5" cy="9.5" r=".36"/><circle cx="48.5" cy="9.5" r=".36"/><circle cx="49.5" cy="9.5" r=".36"/><circle cx="0.5" cy="10.5" r=".36"/><circle cx="1.5" cy="10.5" r=".36"/><circle cx="2.5" cy="10.5" r=".36"/><circle cx="3.5" cy="10.5" r=".36"/><circle cx="4.5" cy="10.5" r=".36"/><circle cx="5.5" cy="10.5" r=".36"/><circle cx="6.5" cy="10.5" r=".36"/><circle cx="7.5" cy="10.5" r=".36"/><circle cx="8.5" cy="10.5" r=".36"/><circle cx="9.5" cy="10.5" r=".36"/><circle cx="10.5" cy="10.5" r=".36"/><circle cx="11.5" cy="10.5" r=".36"/><circle cx="12.5" cy="10.5" r=".36"/><circle cx="13.5" cy="10.5" r=".36"/><circle cx="14.5" cy="10.5" r=".36"/><circle cx="15.5" cy="10.5" r=".36"/><circle cx="16.5" cy="10.5" r=".36"/><circle cx="17.5" cy="10.5" r=".36"/><circle cx="18.5" cy="10.5" r=".36"/><circle cx="19.5" cy="10.5" r=".36"/><circle cx="20.5" cy="10.5" r=".36"/><circle cx="21.5" cy="10.5" r=".36"/><circle cx="22.5" cy="10.5" r=".36"/><circle cx="23.5" cy="10.5" r=".36"/><circle cx="24.5" cy="10.5" r=".36"/><circle cx="25.5" cy="10.5" r=".36"/><circle cx="26.5" cy="10.5" r=".36"/><circle cx="27.5" cy="10.5" r=".36"/><circle cx="28.5" cy="10.5" r=".36"/><circle cx="29.5" cy="10.5" r=".36"/><circle cx="30.5" cy="10.5" r=".36"/><circle cx="31.5" cy="10.5" r=".36"/><circle cx="32.5" cy="10.5" r=".36"/><circle cx="33.5" cy="10.5" r=".36"/><circle cx="34.5" cy="10.5" r=".36"/><circle cx="35.5" cy="10.5" r=".36"/><circle cx="36.5" cy="10.5" r=".36"/><circle cx="37.5" cy="10.5" r=".36"/><circle cx="38.5" cy="10.5" r=".36"/><circle cx="39.5" cy="10.5" r=".36"/><circle cx="40.5" cy="10.5" r=".36"/><circle cx="41.5" cy="10.5" r=".36"/><circle cx="42.5" cy="10.5" r=".36"/><circle cx="43.5" cy="10.5" r=".36"/><circle cx="44.5" cy="10.5" r=".36"/><circle cx="45.5" cy="10.5" r=".36"/><circle cx="46.5" cy="10.5" r=".36"/><circle cx="47.5" cy="10.5" r=".36"/><circle cx="48.5" cy="10.5" r=".36"/><circle cx="49.5" cy="10.5" r=".36"/><circle cx="0.5" cy="11.5" r=".36"/><circle cx="1.5" cy="11.5" r=".36"/><circle cx="2.5" cy="11.5" r=".36"/><circle cx="3.5" cy="11.5" r=".36"/><circle cx="4.5" cy="11.5" r=".36"/><circle cx="5.5" cy="11.5" r=".36"/><circle cx="6.5" cy="11.5" r=".36"/><circle cx="7.5" cy="11.5" r=".36"/><circle cx="8.5" cy="11.5" r=".36"/><circle cx="9.5" cy="11.5" r=".36"/><circle cx="10.5" cy="11.5" r=".36"/><circle cx="11.5" cy="11.5" r=".36"/><circle cx="12.5" cy="11.5" r=".36"/><circle cx="13.5" cy="11.5" r=".36"/><circle cx="14.5" cy="11.5" r=".36"/><circle cx="15.5" cy="11.5" r=".36"/><circle cx="16.5" cy="11.5" r=".36"/><circle cx="17.5" cy="11.5" r=".36"/><circle cx="18.5" cy="11.5" r=".36"/><circle cx="19.5" cy="11.5" r=".36"/><circle cx="20.5" cy="11.5" r=".36"/><circle cx="21.5" cy="11.5" r=".36"/><circle cx="22.5" cy="11.5" r=".36"/><circle cx="23.5" cy="11.5" r=".36"/><circle cx="24.5" cy="11.5" r=".36"/><circle cx="25.5" cy="11.5" r=".36"/><circle cx="26.5" cy="11.5" r=".36"/><circle cx="27.5" cy="11.5" r=".36"/><circle cx="28.5" cy="11.5" r=".36"/><circle cx="29.5" cy="11.5" r=".36"/><circle cx="30.5" cy="11.5" r=".36"/><circle cx="31.5" cy="11.5" r=".36"/><circle cx="32.5" cy="11.5" r=".36"/><circle cx="33.5" cy="11.5" r=".36"/><circle cx="34.5" cy="11.5" r=".36"/><circle cx="35.5" cy="11.5" r=".36"/><circle cx="36.5" cy="11.5" r=".36"/><circle cx="37.5" cy="11.5" r=".36"/><circle cx="38.5" cy="11.5" r=".36"/><circle cx="39.5" cy="11.5" r=".36"/><circle cx="40.5" cy="11.5" r=".36"/><circle cx="41.5" cy="11.5" r=".36"/><circle cx="42.5" cy="11.5" r=".36"/><circle cx="43.5" cy="11.5" r=".36"/><circle cx="44.5" cy="11.5" r=".36"/><circle cx="45.5" cy="11.5" r=".36"/><circle cx="46.5" cy="11.5" r=".36"/><circle cx="47.5" cy="11.5" r=".36"/><circle cx="48.5" cy="11.5" r=".36"/><circle cx="49.5" cy="11.5" r=".36"/></g><g class="on"><circle cx="3.5" cy="3.5" r=".44"/><circle cx="6.5" cy="3.5" r=".44"/><circle cx="9.5" cy="3.5" r=".44"/><circle cx="10.5" cy="3.5" r=".44"/><circle cx="11.5" cy="3.5" r=".44"/><circle cx="13.5" cy="3.5" r=".44"/><circle cx="16.5" cy="3.5" r=".44"/><circle cx="18.5" cy="3.5" r=".44"/><circle cx="21.5" cy="3.5" r=".44"/><circle cx="23.5" cy="3.5" r=".44"/><circle cx="28.5" cy="3.5" r=".44"/><circle cx="29.5" cy="3.5" r=".44"/><circle cx="30.5" cy="3.5" r=".44"/><circle cx="31.5" cy="3.5" r=".44"/><circle cx="32.5" cy="3.5" r=".44"/><circle cx="33.5" cy="3.5" r=".44"/><circle cx="34.5" cy="3.5" r=".44"/><circle cx="35.5" cy="3.5" r=".44"/><circle cx="39.5" cy="3.5" r=".44"/><circle cx="40.5" cy="3.5" r=".44"/><circle cx="43.5" cy="3.5" r=".44"/><circle cx="46.5" cy="3.5" r=".44"/><circle cx="3.5" cy="4.5" r=".44"/><circle cx="6.5" cy="4.5" r=".44"/><circle cx="10.5" cy="4.5" r=".44"/><circle cx="13.5" cy="4.5" r=".44"/><circle cx="14.5" cy="4.5" r=".44"/><circle cx="16.5" cy="4.5" r=".44"/><circle cx="18.5" cy="4.5" r=".44"/><circle cx="21.5" cy="4.5" r=".44"/><circle cx="23.5" cy="4.5" r=".44"/><circle cx="30.5" cy="4.5" r=".44"/><circle cx="33.5" cy="4.5" r=".44"/><circle cx="36.5" cy="4.5" r=".44"/><circle cx="38.5" cy="4.5" r=".44"/><circle cx="41.5" cy="4.5" r=".44"/><circle cx="43.5" cy="4.5" r=".44"/><circle cx="44.5" cy="4.5" r=".44"/><circle cx="46.5" cy="4.5" r=".44"/><circle cx="3.5" cy="5.5" r=".44"/><circle cx="6.5" cy="5.5" r=".44"/><circle cx="10.5" cy="5.5" r=".44"/><circle cx="13.5" cy="5.5" r=".44"/><circle cx="14.5" cy="5.5" r=".44"/><circle cx="16.5" cy="5.5" r=".44"/><circle cx="18.5" cy="5.5" r=".44"/><circle cx="21.5" cy="5.5" r=".44"/><circle cx="23.5" cy="5.5" r=".44"/><circle cx="30.5" cy="5.5" r=".44"/><circle cx="33.5" cy="5.5" r=".44"/><circle cx="36.5" cy="5.5" r=".44"/><circle cx="38.5" cy="5.5" r=".44"/><circle cx="41.5" cy="5.5" r=".44"/><circle cx="43.5" cy="5.5" r=".44"/><circle cx="44.5" cy="5.5" r=".44"/><circle cx="46.5" cy="5.5" r=".44"/><circle cx="3.5" cy="6.5" r=".44"/><circle cx="6.5" cy="6.5" r=".44"/><circle cx="10.5" cy="6.5" r=".44"/><circle cx="13.5" cy="6.5" r=".44"/><circle cx="15.5" cy="6.5" r=".44"/><circle cx="16.5" cy="6.5" r=".44"/><circle cx="19.5" cy="6.5" r=".44"/><circle cx="20.5" cy="6.5" r=".44"/><circle cx="21.5" cy="6.5" r=".44"/><circle cx="23.5" cy="6.5" r=".44"/><circle cx="30.5" cy="6.5" r=".44"/><circle cx="33.5" cy="6.5" r=".44"/><circle cx="34.5" cy="6.5" r=".44"/><circle cx="35.5" cy="6.5" r=".44"/><circle cx="38.5" cy="6.5" r=".44"/><circle cx="41.5" cy="6.5" r=".44"/><circle cx="43.5" cy="6.5" r=".44"/><circle cx="45.5" cy="6.5" r=".44"/><circle cx="46.5" cy="6.5" r=".44"/><circle cx="4.5" cy="7.5" r=".44"/><circle cx="5.5" cy="7.5" r=".44"/><circle cx="10.5" cy="7.5" r=".44"/><circle cx="13.5" cy="7.5" r=".44"/><circle cx="15.5" cy="7.5" r=".44"/><circle cx="16.5" cy="7.5" r=".44"/><circle cx="21.5" cy="7.5" r=".44"/><circle cx="23.5" cy="7.5" r=".44"/><circle cx="30.5" cy="7.5" r=".44"/><circle cx="33.5" cy="7.5" r=".44"/><circle cx="36.5" cy="7.5" r=".44"/><circle cx="38.5" cy="7.5" r=".44"/><circle cx="41.5" cy="7.5" r=".44"/><circle cx="43.5" cy="7.5" r=".44"/><circle cx="45.5" cy="7.5" r=".44"/><circle cx="46.5" cy="7.5" r=".44"/><circle cx="4.5" cy="8.5" r=".44"/><circle cx="5.5" cy="8.5" r=".44"/><circle cx="9.5" cy="8.5" r=".44"/><circle cx="10.5" cy="8.5" r=".44"/><circle cx="11.5" cy="8.5" r=".44"/><circle cx="13.5" cy="8.5" r=".44"/><circle cx="16.5" cy="8.5" r=".44"/><circle cx="18.5" cy="8.5" r=".44"/><circle cx="19.5" cy="8.5" r=".44"/><circle cx="20.5" cy="8.5" r=".44"/><circle cx="24.5" cy="8.5" r=".44"/><circle cx="25.5" cy="8.5" r=".44"/><circle cx="26.5" cy="8.5" r=".44"/><circle cx="30.5" cy="8.5" r=".44"/><circle cx="33.5" cy="8.5" r=".44"/><circle cx="36.5" cy="8.5" r=".44"/><circle cx="39.5" cy="8.5" r=".44"/><circle cx="40.5" cy="8.5" r=".44"/><circle cx="43.5" cy="8.5" r=".44"/><circle cx="46.5" cy="8.5" r=".44"/></g></svg><!--wm:hero:end--></h1>
+      <p class="lede">A now-playing display for Volumio: the album art while music plays, and a slowly turning world, the weather or a cellular automaton when it doesn't. <span>4,096 LEDs, one Pi, no cloud.</span></p>
+      <div class="cta">
+        <a class="btn primary" href="#install">Install it</a>
+        <a class="btn" href="https://github.com/emuck/vinyltron/releases/latest">Latest release</a>
+        <a class="btn" href="https://github.com/emuck/vinyltron">Read the source</a>
+      </div>
+      <ul class="facts">
+        <li>about $65 in parts, plus a Pi</li>
+        <li>no account, no subscription</li>
+        <li>runs on the Pi, not a server</li>
       </ul>
+    </div>
+    <figure>
+      <div class="panel"><div class="led live"><canvas id="brain" width="64" height="64" role="img" aria-label="Brian's Brain cellular automaton running live on a 64 by 64 grid of dots"></canvas></div></div>
+      <figcaption class="cap"><b>Live, in your browser:</b> Brian's Brain on a 64×64 grid, in the default cyan and amber palette. The Pi runs the same rule on the same grid.</figcaption>
+    </figure>
+  </div>
+</header>
+
+<main id="main">
+
+<section id="premise">
+  <div class="wrap">
+    <p class="kicker">A0 · The premise</p>
+    <h2>Album art, made of light.</h2>
+    <p class="intro">Vinyltron gives your music a presence in the room. Each cover becomes a glowing 192 mm square of 4,096 LEDs: bold shapes and saturated color up close, a clear picture from across the room.</p>
+    <p class="intro lo">It runs on the Raspberry Pi you already use for Volumio. No second computer, no account, no app to install.</p>
+    <div class="numbers">
+      <div><strong>4,096</strong><span>LEDs, 64 columns by 64 rows</span></div>
+      <div><strong>3 mm</strong><span>pixel pitch (P3), a 192 mm square panel</span></div>
+      <div><strong>1/32</strong><span>scan, timed by the Pi's PWM hardware for a steady image</span></div>
+      <div><strong>~$65</strong><span>panel, Bonnet and power supply; bring a Pi</span></div>
     </div>
   </div>
 </section>
 
-<hr class="rule">
-
-<!-- IDLE MODES -->
-<section id="idle" class="section">
-  <p class="tag">Idle modes</p>
-  <h2 class="title">Always something<br>worth looking at.</h2>
-  <p class="body-text">
-    When music stops, the display doesn't go dark. Choose from your own photos,
-    nine screensaver engines, or a live pixel-art weather readout —
-    all configurable from the Volumio plugin settings page.
-    Screenshots labeled (sim) are rendered from the
-    <a href="https://github.com/emuck/vinyltron/blob/main/docs/matrix-simulator.md" style="color:var(--cyan)">matrix simulator</a> at 8× scale.
-  </p>
-
-  <div class="idle-grid">
-    <div class="idle-card photo">
-      <img src="docs/images/vinyltron-playing.jpg" alt="Album art — Dark Side of the Moon">
-      <p class="idle-label">Album art</p>
-    </div>
-    <div class="idle-card">
-      <img src="docs/images/screenshot-weather-day.png" alt="Weather — clear day">
-      <p class="idle-label">Weather · day (sim)</p>
-    </div>
-    <div class="idle-card photo">
-      <img src="docs/images/vinyltron-weather-night.jpg" alt="Weather — night with moon phase">
-      <p class="idle-label">Weather · night</p>
-    </div>
-    <div class="idle-card">
-      <img src="docs/images/screenshot-brians-brain.png" alt="Brian's Brain cellular automaton">
-      <p class="idle-label">Brian's Brain (sim)</p>
-    </div>
-    <div class="idle-card">
-      <img src="docs/images/screenshot-gray-scott.png" alt="Gray-Scott reaction diffusion">
-      <p class="idle-label">Gray-Scott (sim)</p>
-    </div>
-  </div>
-
-  <!-- WEATHER SPLIT -->
-  <div class="split" style="margin-top: 6rem;">
-    <div>
-      <p class="tag">Live weather</p>
-      <h2 class="title">Current conditions.<br>Pixel-perfect.</h2>
-      <p class="body-text">
-        Live temperature, condition icon, high/low, humidity and wind, fetched from
-        Open-Meteo (free, no API key required), with the moon phase worked out on the Pi,
-        all rendered in 64×64 pixels. AQI pulls from the air quality feed and
-        color-codes by EPA tier. No cloud account, no subscription.
-      </p>
-      <ul class="feature-bullets">
-        <li>Automatic day/night switching with moon phase rendering</li>
-        <li>Secondary metric: humidity, wind speed, or AQI glyph</li>
-        <li>Configurable location, units, refresh interval, and fps</li>
-        <li>Shows sample weather until your saved location is first fetched</li>
-      </ul>
-    </div>
-    <div class="media-wrap glow-blue">
-      <img src="docs/images/vinyltron-weather-night.jpg" alt="Weather display on hardware showing moon phase, 55°, wind and sunrise time">
-    </div>
-  </div>
-
-  <!-- SCREENSAVERS SPLIT -->
-  <div class="split flip" style="margin-top: 6rem;">
-    <div>
-      <p class="tag">Screensavers</p>
-      <h2 class="title">Generative art.<br>Running on a Pi 3B.</h2>
-      <p class="body-text">
-        Nine screensaver engines run directly on the Raspberry Pi. Choose speed and reset interval, or randomize engines and palettes at
-        each reset. Radar Garden keeps the source image colors and Globe has its own palette
-        and speed; the other engines use the selected palette. Advanced tuning lives in <code>config.toml</code>.
-      </p>
-      <ul class="feature-bullets">
-        <li><strong style="color:var(--text)">Brian's Brain</strong> — three-state cellular automaton with selectable palette</li>
-        <li><strong style="color:var(--text)">Langton's Ant</strong> — multi-ant emergent highway patterns</li>
-        <li><strong style="color:var(--text)">Chaos Game</strong> — slowly rotating Sierpiński fractal</li>
-        <li><strong style="color:var(--text)">Gray-Scott</strong> — reaction-diffusion coral, spot, and worm morphologies</li>
-        <li><strong style="color:var(--text)">Lissajous</strong> — orbit-trail figure with slow phase drift</li>
-        <li><strong style="color:var(--text)">Gravity Ballet</strong> — gravitational orbits with fading trails</li>
-        <li><strong style="color:var(--text)">Rain on Glass</strong> — merging droplets over a soft background glow</li>
-        <li><strong style="color:var(--text)">Radar Garden</strong> — a sweep reveals artwork, fading behind the beam</li>
-        <li><strong style="color:var(--text)">Globe</strong> — a wireframe Earth that flies to world cities, or to the places in your own photos</li>
-      </ul>
-    </div>
-    <div class="media-wrap glow-blue pixel">
-      <img src="docs/images/screenshot-gray-scott.png" alt="Gray-Scott reaction diffusion — blue and red organic shapes">
-    </div>
-  </div>
-
-  <!-- PHOTO MANAGER SPLIT -->
-  <div class="split" style="margin-top: 6rem;">
-    <div>
-      <p class="tag">Photo manager</p>
-      <h2 class="title">Your photos.<br>No SSH required.</h2>
-      <p class="body-text">
-        A built-in browser UI at <code>volumio.local:3018/photos</code> lets you upload
-        idle photos from any device on your home network — phone, tablet, or laptop.
-        Set a single photo, pick from a folder, or randomize — all without touching the Pi.
-        No authentication; intended for a trusted home network, the same trust model as
-        the Volumio web UI.
-      </p>
-      <ul class="feature-bullets">
-        <li>Upload, select, delete, and randomize from phone or laptop</li>
-        <li>Accepts HEIC, JPEG, and PNG</li>
-        <li>Optional daily display schedule for photo-frame mode</li>
-        <li>Configurable port if 3018 conflicts with another service</li>
-      </ul>
-    </div>
-    <div class="media-wrap glow-blue">
-      <img src="docs/images/vinyltron-album-art.jpg" alt="Vinyltron showing album art with a progress bar, Pioneer receiver and decanter visible on the shelf">
+<section id="playing">
+  <div class="wrap">
+    <p class="kicker">A1 · Playing</p>
+    <h2>The cover, the moment the music starts.</h2>
+    <div class="split">
+      <div>
+        <p class="intro">Vinyltron subscribes to Volumio's live player state, so a new album reaches the panel as soon as its cover has downloaded. There is nothing to launch and nothing to press: play something, and it's there.</p>
+        <ul class="bullets">
+          <li><b>Cover art</b>, cropped, scaled and gamma-corrected for LEDs, so mid-tones stay rich.</li>
+          <li><b>Format badge</b> for a few seconds on each new album: <code>DSD64</code>, <code>24/96</code>, <code>FLAC</code>, <code>MP3</code>. For FM, HD and DAB radio it names the broadcast format instead (<code>FM ST</code>, <code>HD2</code>).</li>
+          <li><b>Progress strip</b> along the bottom edge, in any height and color you like.</li>
+          <li><b>Scrolling title, artist and album</b> on a black strip at the bottom, in a crisp pixel font, whenever you want the details.</li>
+        </ul>
+      </div>
+      <figure>
+        <div class="photo-frame"><img src="docs/images/vinyltron-playing.jpg" width="810" height="852" loading="lazy" alt="Close-up photograph of the panel showing a blue album cover with an orange prism line, and a DSD64 format badge in the top left corner"></div>
+        <figcaption class="cap"><b>Photograph, not a render.</b> The DSD64 badge over a cover. Each dot is a real LED.</figcaption>
+      </figure>
     </div>
   </div>
 </section>
 
-<!-- VS BAND -->
-<div class="vs-band">
-  <div class="vs-inner">
-    <p class="tag">Why Vinyltron</p>
-    <h2 class="title">Album art display, open-source.<br>No subscription. No cloud.</h2>
-    <p class="body-text" style="margin-bottom: 0;">
-      Commercial LED music displays exist. They ship in a nice box and look great on a
-      shelf. Vinyltron lives inside your existing rack, costs a fraction of the price,
-      and does things these displays don't.
-    </p>
-
-    <table class="vs-table">
-      <thead>
-        <tr>
-          <th>Feature</th>
-          <th>Commercial display</th>
-          <th>Vinyltron</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td class="feature-name">Cost</td>
-          <td class="them">$199–$219</td>
-          <td class="highlight">~$60–80 in parts*</td>
-        </tr>
-        <tr>
-          <td class="feature-name">Live album art</td>
-          <td class="them"><span class="check">✓</span></td>
-          <td><span class="check">✓</span></td>
-        </tr>
-        <tr>
-          <td class="feature-name">Subscription required</td>
-          <td class="them">Varies</td>
-          <td class="highlight">None. Ever.</td>
-        </tr>
-        <tr>
-          <td class="feature-name">Live weather display</td>
-          <td class="them"><span class="cross">—</span></td>
-          <td><span class="check">✓</span> Temperature, AQI, moon phase</td>
-        </tr>
-        <tr>
-          <td class="feature-name">Generative screensavers</td>
-          <td class="them"><span class="cross">—</span></td>
-          <td><span class="check">✓</span> Nine engines, including a wireframe Globe</td>
-        </tr>
-        <tr>
-          <td class="feature-name">Audiophile format badge</td>
-          <td class="them"><span class="cross">—</span></td>
-          <td><span class="check">✓</span> DSD64, 24/96, FLAC, and more</td>
-        </tr>
-        <tr>
-          <td class="feature-name">Volumio integration</td>
-          <td class="them">Varies</td>
-          <td class="highlight">pushState events, no polling</td>
-        </tr>
-        <tr>
-          <td class="feature-name">Open source</td>
-          <td class="them"><span class="cross">—</span></td>
-          <td><span class="check">✓</span> MIT license, full source on GitHub</td>
-        </tr>
-        <tr>
-          <td class="feature-name">You built it</td>
-          <td class="them"><span class="cross">—</span></td>
-          <td><span class="check">✓</span> Priceless</td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
-</div>
-
-<!-- HARDWARE -->
-<section id="hardware" class="section">
-  <div class="split">
-    <div>
-      <p class="tag">Hardware</p>
-      <h2 class="title">One Pi.<br>One panel.<br>One Bonnet.</h2>
-      <p class="body-text">
-        One Pi, one panel, one Bonnet. The Adafruit RGB Matrix Bonnet handles
-        level shifting and hardware PWM timing for cleaner, more stable output
-        than direct GPIO. A separate 5V supply keeps the Pi stable under full
-        matrix load. Fits neatly inside an AV cabinet or on a shelf.
-      </p>
-      <ul class="feature-bullets" style="margin-top: 1.75rem;">
-        <li>No dedicated software account or cloud service required</li>
-        <li>The Bonnet isn't required — direct GPIO wiring works too, with a retro-flicker charm</li>
-        <li>Pi 5 in software-pulse mode (panel rendering untested); Pi 3B for hardware PWM</li>
-        <li>Full hardware setup, BOM, and wiring guide in <a href="https://github.com/emuck/vinyltron/blob/main/docs/hardware.md" style="color:var(--cyan)">docs/hardware.md</a></li>
-      </ul>
+<section id="idle">
+  <div class="wrap">
+    <p class="kicker">A2 · Idle</p>
+    <h2>When the music stops, the show goes on.</h2>
+    <p class="intro">Nine generative screensavers, live weather and your own photos. Pick a favorite or let them rotate, and set a schedule so the panel sleeps when you do.</p>
+    <div class="gallery">
+      <figure><div class="panel"><div class="led"><img src="docs/images/screenshot-globe.png" width="512" height="512" loading="lazy" alt="A wireframe globe showing Africa and Europe"></div></div><figcaption>Globe · simulator</figcaption></figure>
+      <figure><div class="panel"><div class="led"><img src="docs/images/screenshot-brians-brain.png" width="512" height="512" loading="lazy" alt="Cyan and amber cells from the Brian's Brain automaton"></div></div><figcaption>Brian's Brain · simulator</figcaption></figure>
+      <figure><div class="panel"><div class="led"><img src="docs/images/screenshot-gray-scott.png" width="512" height="512" loading="lazy" alt="Blue and red coral-like shapes from a Gray-Scott reaction-diffusion model"></div></div><figcaption>Gray-Scott · simulator</figcaption></figure>
+      <figure><div class="panel"><div class="led"><img src="docs/images/screenshot-weather-day.png" width="512" height="512" loading="lazy" alt="Pixel-art weather readout for a clear day"></div></div><figcaption>Weather, day · simulator</figcaption></figure>
+      <figure><div class="panel"><div class="led photo"><img src="docs/images/vinyltron-weather-night.jpg" width="512" height="512" loading="lazy" alt="Photograph of the panel showing a night weather readout with a moon phase"></div></div><figcaption>Weather, night · photograph</figcaption></figure>
+      <figure><div class="panel"><div class="led"><img src="docs/images/screenshot-weather-aqi.png" width="512" height="512" loading="lazy" alt="Pixel-art air quality readout with a color-coded index"></div></div><figcaption>Weather, air quality · simulator</figcaption></figure>
     </div>
-    <div>
-      <table class="hw-table">
-        <thead>
-          <tr><th>Part</th><th>Tested setup</th></tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td>Host</td>
-            <td>Raspberry Pi 3B · Volumio 4 · Debian Bookworm</td>
-          </tr>
-          <tr>
-            <td>Matrix</td>
-            <td>64×64 P3 HUB75E RGB LED panel</td>
-          </tr>
-          <tr>
-            <td>Interface</td>
-            <td>Adafruit RGB Matrix Bonnet <code>#3211</code></td>
-          </tr>
-          <tr>
-            <td>Matrix power</td>
-            <td>Dedicated 5V 4A supply</td>
-          </tr>
-          <tr>
-            <td>Wiring</td>
-            <td>GPIO4 → GPIO18 jumper for hardware PWM</td>
-          </tr>
-        </tbody>
-      </table>
+    <p class="cap" style="margin-top:1rem">Simulator images are rendered from the 64×64 frames the panel shows. Photographs are the real panel.</p>
+    <ul class="engines">
+      <li><b>Brian's Brain</b> <span>three-state cellular automaton</span></li>
+      <li><b>Langton's Ant</b> <span>several ants, emergent highways</span></li>
+      <li><b>Chaos Game</b> <span>a slowly rotating Sierpiński triangle</span></li>
+      <li><b>Gray-Scott</b> <span>reaction-diffusion: coral, spots, worms</span></li>
+      <li><b>Lissajous</b> <span>an orbit trail with slow phase drift</span></li>
+      <li><b>Gravity Ballet</b> <span>orbiting bodies with fading trails</span></li>
+      <li><b>Rain on Glass</b> <span>droplets that merge and run</span></li>
+      <li><b>Radar Garden</b> <span>a sweep that reveals the current cover</span></li>
+      <li><b>Globe</b> <span>see below</span></li>
+      <li><b>Weather</b> <span>Open-Meteo, no API key; temperature, wind or AQI, moon phase</span></li>
+      <li><b>Your photos</b> <span>one, a folder, or a shuffle</span></li>
+      <li><b>Mixed rotation</b> <span>any of the above, in turn or shuffled</span></li>
+    </ul>
+  </div>
+</section>
+
+<section id="globe">
+  <div class="wrap">
+    <p class="kicker">B1 · Globe</p>
+    <h2>Your travels, on a spinning planet.</h2>
+    <div class="split flip">
+      <div>
+        <p class="intro">A wireframe Earth turns to a place, then flies in from globe to country to city, with coastlines, rivers and lakes sharpening on the way down. Out of the box it tours 330 capitals and major cities.</p>
+        <p class="intro">Add your photos and it tours <em>your</em> places instead. Upload them from your phone: Vinyltron reads where and when each was taken, names the town, and shows the picture when the globe arrives. Group trips into albums and choose which one plays.</p>
+        <ul class="bullets">
+          <li><b>Private by design.</b> Photos and locations stay on your player. Town names come from a built-in list of 7,296 places.</li>
+          <li><b>Works offline.</b> <a href="https://www.naturalearthdata.com/">Natural Earth</a> maps are built in, at three levels of detail.</li>
+          <li><b>Smooth on a Pi 3B.</b> 15 frames a second, even with a 1,000-place photo book.</li>
+          <li><b>Make it yours.</b> Optional glass-globe view and live day/night shading.</li>
+        </ul>
+      </div>
+      <figure>
+        <div class="panel"><div class="led"><img src="docs/images/screenshot-globe.png" width="512" height="512" loading="lazy" alt="Wireframe globe centred on Africa and Europe with country borders"></div></div>
+        <figcaption class="cap"><b>Simulator frame.</b> Coastlines, borders and a faint graticule, with the far side dimmed.</figcaption>
+      </figure>
     </div>
   </div>
 </section>
 
-<!-- INSTALL -->
-<div id="install" class="install-band">
-  <div class="install-inner">
-    <div>
-      <p class="tag">Install</p>
-      <h2 class="title">Install.<br>Reboot.<br>Configure.</h2>
-      <p class="body-text" style="margin-bottom: 1.5rem;">
-        Vinyltron is in the Volumio plugin store (beta channel). Find it under
-        <em>Plugins → User Interface</em> and install. Select a USB or I2S
-        audio output first: the installer frees GPIO18/PWM for the matrix by turning off
-        onboard/HDMI audio. Reboot when prompted, then set the panel mapping and idle mode.
-      </p>
-      <p class="body-text" style="margin-bottom: 2.5rem;">
-        Full walkthrough in the <a href="https://github.com/emuck/vinyltron/blob/main/docs/install.md" style="color:var(--cyan)">install guide</a>.
-        Bonnet wiring and power in <a href="https://github.com/emuck/vinyltron/blob/main/docs/hardware.md" style="color:var(--cyan)">hardware setup</a>.
-      </p>
-      <a class="btn btn-primary" href="https://github.com/emuck/vinyltron/blob/main/docs/install.md">Read install guide →</a>
+<section id="build">
+  <div class="wrap">
+    <p class="kicker">B2 · Build</p>
+    <h2>One Pi. One panel. One Bonnet.</h2>
+    <div class="split">
+      <div>
+        <p class="intro">The tested build is a Raspberry Pi 3B on Volumio 4 with a 64×64 P3 panel and the Adafruit RGB Matrix Bonnet, which does the level shifting and carries the connector. The panel gets its own 5 V 4 A supply. One small solder jumper on the Bonnet hands the brightness timing to the Pi's PWM hardware, for a steady, flicker-free picture.</p>
+        <p class="intro">Finish it with a frameless 3D-printed desk stand: one part, about 75 g, no supports. <a href="https://www.printables.com/model/1772332-frameless-64x64-rgb-matrix-desk-stand-raspberry-pi">Printables</a>.</p>
+        <div class="tablebox">
+          <table>
+            <thead><tr><th>Part</th><th>Tested</th><th class="n">≈ USD</th></tr></thead>
+            <tbody>
+              <tr><td>Matrix</td><td>64×64 P3 HUB75E, 192 mm</td><td class="n">37</td></tr>
+              <tr><td>Interface</td><td>Adafruit RGB Matrix Bonnet #3211</td><td class="n">15</td></tr>
+              <tr><td>Power</td><td>5 V 4 A supply, matrix rail only</td><td class="n">12–15</td></tr>
+              <tr><td>Host</td><td>Raspberry Pi 3B</td><td class="n">yours</td></tr>
+              <tr><td>Audio</td><td>Any USB or I²S DAC</td><td class="n">yours</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <figure>
+        <div class="photo-frame"><img src="docs/images/vinyltron.jpg" width="1024" height="768" loading="lazy" alt="The panel showing a turntable and the word Vinyltron on a shelf of an audio cabinet, below an amplifier"></div>
+        <figcaption class="cap"><b>In use:</b> on a shelf under the amplifier, showing the idle image with a 16/44.1 badge.</figcaption>
+      </figure>
     </div>
-    <div>
-      <div class="code-block">
-<span class="c"># In Volumio web UI:</span>
-<span class="c"># Plugins → User Interface → search Vinyltron → Install</span>
+  </div>
+</section>
 
-<span class="c"># reboot when prompted (configures PWM boot settings)</span>
+<section id="install">
+  <div class="wrap">
+    <p class="kicker">B3 · Install</p>
+    <h2>Install. Reboot. Configure.</h2>
+    <p class="intro">Vinyltron is in the Volumio plugin store on the beta channel. Find it under <em>Plugins → User Interface</em> and install. Setup is automatic: reboot when asked, then choose your panel mapping and idle mode in the plugin's settings.</p>
+<pre><span class="c"># in the Volumio web UI</span>
+Plugins → User Interface → Vinyltron → Install
+<span class="c"># reboot when prompted: this applies the PWM boot settings</span>
 <span class="p">$</span> sudo reboot
-
-<span class="c"># configure in Volumio → Plugins → Vinyltron</span>
-      </div>
-    </div>
+<span class="c"># then: Plugins → Vinyltron → matrix mapping, rotation, idle mode</span>
+<span class="c"># the Photo Manager is at http://volumio.local:3018/photos</span></pre>
+    <p class="intro" style="margin-top:1.4rem">No store access, or want a specific build? Install the zip from the <a href="https://github.com/emuck/vinyltron/releases/latest">latest release</a>. The full walkthrough is in the <a href="https://github.com/emuck/vinyltron/blob/main/docs/install.md">install guide</a>, with wiring and power in the <a href="https://github.com/emuck/vinyltron/blob/main/docs/hardware.md">hardware guide</a>.</p>
+    <p class="intro lo" style="margin-top:1rem">The store currently has version 0.3.0. Globe, Mixed rotation, radio badges and scrolling titles arrive with 0.5.0, now a release candidate.</p>
+    <div class="callout"><b>Before you install:</b> play your music through a USB or I²S DAC. The panel uses the Pi's onboard audio hardware for its timing, so headphone and HDMI sound are turned off. The Photo Manager opens without a login, for use on your home network.</div>
   </div>
-</div>
+</section>
+
+</main>
 
 <footer>
-  <span>
-    Vinyltron · MIT License ·
-    <a href="https://github.com/emuck/vinyltron">github.com/emuck/vinyltron</a>
-  </span>
-  <span style="font-size:0.75rem; opacity:0.6;">* Assumes a Raspberry Pi is already available. Add ~$35–50 for a Pi 3B if starting from scratch.</span>
-  <span>
-    Built on <a href="https://volumio.com">Volumio</a> ·
-    <a href="https://github.com/hzeller/rpi-rgb-led-matrix">rpi-rgb-led-matrix</a> ·
-    <a href="https://open-meteo.com">Open-Meteo (free API)</a>
-  </span>
+  <div class="wrap">
+    <div>
+      <h4>Vinyltron</h4>
+      <p>MIT license. Source and issues at <a href="https://github.com/emuck/vinyltron">github.com/emuck/vinyltron</a>.</p>
+      <p>The bundled <code>rgbmatrix</code> panel driver is <a href="https://github.com/hzeller/rpi-rgb-led-matrix">rpi-rgb-led-matrix</a> by Henner Zeller, licensed GPL-2.0. See <a href="https://github.com/emuck/vinyltron/blob/main/THIRD-PARTY-NOTICES.md">third-party notices</a>.</p>
+    </div>
+    <div>
+      <h4>Built on</h4>
+      <p><a href="https://volumio.com">Volumio</a> · <a href="https://github.com/hzeller/rpi-rgb-led-matrix">rpi-rgb-led-matrix</a> · <a href="https://www.naturalearthdata.com/">Natural Earth</a> · <a href="https://open-meteo.com">Open-Meteo</a> (CC BY 4.0). The wordmark is set in Spleen 5×8, one of the panel's own fonts, by Frederic Cambus (BSD 2-Clause).</p>
+      <p>Not affiliated with Volumio.</p>
+    </div>
+  </div>
 </footer>
 
+<script>
+// Brian's Brain on a 64×64 torus: ready -> firing if exactly two neighbours fire; firing -> refractory -> ready.
+(function () {
+  var canvas = document.getElementById('brain');
+  if (!canvas || !canvas.getContext) return;
+  var N = 64, S = 8, ctx = canvas.getContext('2d');
+  canvas.width = canvas.height = N * S;
+  var cells = new Uint8Array(N * N), next = new Uint8Array(N * N), age = 0, timer = null;
+  var colours = ['#101318', '#4fd8ff', '#ffb000'];  // ready (an unlit LED), firing, refractory
+
+  function seed() {
+    for (var i = 0; i < cells.length; i++) cells[i] = Math.random() < 0.3 ? 1 : 0;
+    age = 0;
+  }
+  function draw() {
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, N * S, N * S);
+    for (var y = 0; y < N; y++) for (var x = 0; x < N; x++) {
+      var s = cells[y * N + x];
+      ctx.fillStyle = colours[s];
+      ctx.beginPath();
+      ctx.arc(x * S + S / 2, y * S + S / 2, S * 0.46, 0, 6.2832);
+      ctx.fill();
+    }
+  }
+  function step() {
+    var live = 0;
+    for (var y = 0; y < N; y++) for (var x = 0; x < N; x++) {
+      var s = cells[y * N + x], n = 0;
+      if (s === 0) {
+        for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) {
+          if ((dx || dy) && cells[((y + dy + N) % N) * N + (x + dx + N) % N] === 1) n++;
+        }
+        next[y * N + x] = n === 2 ? 1 : 0;
+      } else next[y * N + x] = s === 1 ? 2 : 0;
+      if (next[y * N + x]) live++;
+    }
+    var t = cells; cells = next; next = t;
+    if (++age > 260 || live < 220) seed();  // it thins out into gliders after a while; start a new soup
+  }
+  function frame() { step(); draw(); }
+  function play() { if (!timer) timer = setInterval(frame, 140); }
+  function pause() { clearInterval(timer); timer = null; }
+
+  seed();
+  draw();
+  if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(function (e) { e[0].isIntersecting ? play() : pause(); }).observe(canvas);
+  } else play();
+  document.addEventListener('visibilitychange', function () { document.hidden ? pause() : play(); });
+})();
+</script>
 </body>
 </html>
