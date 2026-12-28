@@ -24,7 +24,7 @@ LISTING="$(unzip -Z1 "$COPY/dist/vinyltron.zip")"
 if echo "$LISTING" | grep -E 'places\.json|sentinel|\.github|\.nojekyll|^vinyltron/index\.html'; then
   echo "FAIL: untracked or non-runtime files are in the zip"; exit 1
 fi
-for needed in photo_book.py places.py globe.py index.js photo-manager.html assets/globe/gazetteer.json \
+for needed in photo_book.py places.py globe.py index.js photo-manager.html assets/globe/towns.tsv \
               THIRD-PARTY-NOTICES.md vinyltron/LICENSE Spleen-BSD-2-Clause.txt Tiny5-OFL.txt GPL-2.0.txt \
               prebuilt/rgbmatrix/core.cpython-311; do
   echo "$LISTING" | grep -q "$needed" || { echo "FAIL: $needed is missing from the zip"; exit 1; }

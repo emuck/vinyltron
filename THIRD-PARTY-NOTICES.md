@@ -43,9 +43,17 @@ above are the corresponding source for the binaries.
 
 ## Map data
 
-- **Natural Earth** (the coastlines, borders, lakes, rivers, urban areas, city list and town
-  list in `assets/globe/`, version 5.1.2, built by `tools/build-globe-data.py`): public domain.
+- **Natural Earth** (the coastlines, borders, lakes, rivers, urban areas and city tour
+  in `assets/globe/`, version 5.1.2, built by `tools/build-globe-data.py`): public domain.
   <https://www.naturalearthdata.com/about/terms-of-use/>
+- **GeoNames** (`assets/globe/towns.tsv`, the towns that photos are named after; selected and reformatted by `tools/build-town-list.py`): CC BY 4.0,
+  <https://creativecommons.org/licenses/by/4.0/>. <https://www.geonames.org/>
+
+## Place search
+
+- Place names typed in the Photo Manager are looked up with **Open-Meteo**'s geocoding service
+  (<https://open-meteo.com/en/docs/geocoding-api>), which uses GeoNames data, under the same terms
+  as the weather below.
 
 ## Weather data
 

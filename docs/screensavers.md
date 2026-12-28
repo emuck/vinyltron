@@ -109,7 +109,8 @@ than in the simulator.
 
 Geometry is [Natural Earth](https://www.naturalearthdata.com/) 1:110m, 1:50m and 1:10m
 (public domain), prebuilt into `assets/globe/` (about 2.3 MB). Rebuild it on a development machine with
-`python3 tools/build-globe-data.py`.
+`python3 tools/build-globe-data.py`. The town names for photos come from
+[GeoNames](https://www.geonames.org/) (CC BY 4.0), built by `tools/build-town-list.py`.
 
 ### Photo book
 
@@ -136,7 +137,11 @@ Open the [Photo Manager](install.md) (the URL is in the plugin's **Idle / Photo 
 The player reads each photo's date and location (JPEG or HEIC) and names the nearest town from
 an offline list (the town is left out when it is over 50 km away, and the region and country over
 500 km). A photo taken within 150 m of a place in the same album joins it. If a photo has no
-location, you search for the town. The **Globe** tab lists the places, where you can rename,
+location, you search for a town, island, beach or national park, such as `Lagos, Portugal` or
+`Portland, OR`. For anywhere else, paste its coordinates from Google Maps, such as
+`11.985, 121.906`. Your browser sends the name you type to
+[Open-Meteo](https://open-meteo.com/) to search; photos and their locations stay on the player.
+Without internet, the search covers the towns in the player's own list. The **Globe** tab lists the places, where you can rename,
 redate, move or delete them. The Photo Manager has no password: anyone on your network can
 see and change these places.
 

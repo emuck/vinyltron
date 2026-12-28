@@ -142,6 +142,22 @@ _COUNTRY_ALIASES = {
     'northern ireland': 'GBR', 'czech republic': 'CZE', 'czechia': 'CZE',
     'china / people\'s republic of china': 'CHN', 'china': 'CHN', 'south korea': 'KOR',
     'north macedonia': 'MKD', 'bosnia and herzegovina': 'BIH', 'dominican republic': 'DOM',
+    # as browsers spell them, which the Photo Manager's place search uses
+    'antigua & barbuda': 'ATG', 'åland islands': 'ALD', 'bosnia & herzegovina': 'BIH',
+    'st. barthélemy': 'BLM', 'congo - kinshasa': 'COD', 'central african republic': 'CAF',
+    'congo - brazzaville': 'COG', 'côte d’ivoire': 'CIV', 'cook islands': 'COK',
+    'cape verde': 'CPV', 'western sahara': 'SAH', 'falkland islands': 'FLK', 'faroe islands': 'FRO',
+    'equatorial guinea': 'GNQ', 'south georgia & south sandwich islands': 'SGS',
+    'heard & mcdonald islands': 'HMD',
+    'british indian ocean territory': 'IOT', 'st. kitts & nevis': 'KNA', 'cayman islands': 'CYM',
+    'st. lucia': 'LCA', 'st. martin': 'MAF', 'marshall islands': 'MHL',
+    'northern mariana islands': 'MNP', 'french polynesia': 'PYF',
+    'st. pierre & miquelon': 'SPM', 'pitcairn islands': 'PCN', 'palestinian territories': 'PSX',
+    'solomon islands': 'SLB', 'south sudan': 'SDS', 'st. helena': 'SHN',
+    'são tomé & príncipe': 'STP', 'turks & caicos islands': 'TCA',
+    'french southern territories': 'ATF', 'trinidad & tobago': 'TTO',
+    'vatican city': 'VAT', 'st. vincent & grenadines': 'VCT', 'british virgin islands': 'VGB',
+    'u.s. virgin islands': 'VIR', 'wallis & futuna': 'WLF',
 }
 
 
@@ -156,6 +172,8 @@ _ENGLISH_NAMES = {
     'nederland': 'Netherlands', 'polska': 'Poland', 'suomi': 'Finland', 'ísland': 'Iceland',
     'éire': 'Ireland', 'brasil': 'Brazil', '대한민국': 'South Korea', '中国': 'China',
     'us': 'United States', 'usa': 'United States', 'united states of america': 'United States',
+    'türkiye': 'Turkey', 'myanmar (burma)': 'Myanmar', 'hong kong sar china': 'Hong Kong',
+    'macao sar china': 'Macao',
     'uk': 'United Kingdom', 'great britain': 'United Kingdom',
 }
 

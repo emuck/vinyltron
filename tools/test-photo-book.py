@@ -213,6 +213,45 @@ class AddTests(Book):
         self.assertEqual({t['state'] for t in photo_book.search_towns('portland, or')}, {'OR'})
         self.assertEqual(photo_book.search_towns('p'), [])
 
+    def test_town_search_takes_other_spellings_and_countries(self):
+        def first(query):
+            town = photo_book.search_towns(query)[0]
+            return town['city'], town['state'] or town['country']
+        self.assertEqual(first('ibiza'), ('Ibiza', 'Spain'))
+        self.assertEqual(first('lagos'), ('Lagos', 'Nigeria'))  # the largest
+        self.assertEqual(first('Lagos, Portugal'), ('Lagos', 'Portugal'))
+        self.assertEqual(first('Portland, Oregon'), first('portland, or'))
+        self.assertEqual(first('saint louis, missouri'), first('St. Louis, MO'))
+        self.assertEqual(first('london, uk'), ('London', 'United Kingdom'))
+
+    def test_a_state_chosen_by_its_full_name_is_stored_as_its_code(self):
+        self.add('a.png', None, chosen={'city': 'Moab', 'state': 'Utah', 'country': 'United States',
+                                        'lat': 38.573, 'lng': -109.55})
+        self.assertEqual(self.entries()[0]['state'], 'UT')
+
+    def test_every_line_of_the_town_list_reads(self):
+        with open(photo_book.TOWNS, 'rb') as stream:
+            for line in stream:
+                key, town, _ = photo_book._town(line)
+                self.assertTrue(key and town['city'] and town['country'], line)
+                self.assertTrue(abs(town['lat']) <= 90 and abs(town['lng']) <= 180, line)
+
+    def test_a_photo_is_named_after_the_city_not_its_suburb_or_a_neighbour(self):
+        self.assertEqual(photo_book.nearest((39.733, -104.95))['city'], 'Denver')
+        self.assertEqual(photo_book.nearest((37.8044, -122.27))['city'], 'Oakland')
+        self.assertEqual(photo_book.nearest((0.3, 32.58))['country'], 'Uganda')  # by the equator
+        self.assertEqual(photo_book.nearest((-0.2, -78.5))['city'], 'Quito')
+
+    def test_pasted_coordinates_are_an_exact_spot(self):
+        spot = photo_book.search_towns(' 11.985, 121.906')[0]
+        self.assertEqual((spot['lat'], spot['lng'], spot['country']), (11.985, 121.906, 'Philippines'))
+        self.assertEqual(photo_book.search_towns('95.1, 10.2'), [])
+        self.add('a.png', None, chosen=spot)
+        other = photo_book.search_towns('11.950, 121.930')[0]
+        self.add('b.png', None, chosen=other, color=(9, 9, 9))
+        self.add('c.png', None, chosen=spot, color=(8, 8, 8))
+        self.assertEqual([len(e['photos']) for e in self.entries()], [2, 1])
+
     def test_a_broken_hand_written_file_is_never_overwritten(self):
         os.makedirs(self.data)
         path = pathlib.Path(self.data, 'places.json')

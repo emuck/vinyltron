@@ -5,7 +5,8 @@
     photo_book.py --config CONFIG COMMAND     # JSON arguments on stdin, JSON reply
 
 Commands: add, list, cities, update, delete, show. The book is places.json and
-photos/ in [globe] data_dir. Nothing is ever sent over the network.
+photos/ in [globe] data_dir. Nothing here goes over the network; the page's own
+search for a typed place name does.
 """
 import argparse
 import contextlib
@@ -25,19 +26,21 @@ from pathlib import Path
 from PIL import Image
 
 from globe import unit_vector
-from places import DEFAULT_ALBUM, album_name
+from places import DEFAULT_ALBUM, US_STATES, album_name, english_country
 from photo_upload_convert import limit_memory, open_source_image, upright_square
 
 ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
-GAZETTEER = os.path.join(ROOT_DIR, 'assets', 'globe', 'gazetteer.json')
+TOWNS = os.path.join(ROOT_DIR, 'assets', 'globe', 'towns.tsv')  # tools/build-town-list.py
 DEFAULT_DATA_DIR = '/data/INTERNAL/Vinyltron/places'
 SIZE = 64
 EARTH_KM = 6371.0
 SAME_SPOT_KM = 0.15
 CITY_KM = 50.0     # farther than this, the nearest town does not name the place
 REGION_KM = 500.0  # farther than this, nor does its country
+CITY_EDGE_KM = 15.0  # the largest cities reach about this far from their centre
 PAGE = 40
 MATCHES = 12
+_STATE_NAMES = {code: name for name, code in US_STATES.items()}
 
 
 class BookError(Exception):
@@ -77,49 +80,86 @@ def _distance_km(a, b):
     return EARTH_KM * math.acos(max(-1.0, min(1.0, dot)))
 
 
-def _towns():
-    with open(GAZETTEER, encoding='utf-8') as stream:
-        return json.load(stream)
+def _town(line):
+    """(search key, town, population) from one line of the list."""
+    key, name, state, country, lat, lng, population = line.decode('utf-8').split('\t')
+    return key, {'city': name, 'state': state, 'country': country,
+                  'lat': float(lat), 'lng': float(lng)}, int(population)
 
 
-def _town(row):
-    name, region, lat, lng, iso = row[:5]
-    usa = iso == 'USA'
-    return {'city': name, 'state': region if usa else '',
-            'country': 'United States' if usa else region, 'lat': lat, 'lng': lng}
+def _near(position, reach_km):
+    """[(distance, population, town)] of the towns within reach."""
+    reach = reach_km / 111.0  # km in a degree of latitude
+    low, high = position[0] - reach, position[0] + reach
+    # Only lines in these whole degrees of latitude are read; that keeps a Pi quick.
+    degrees = {b'%d' % n for n in range(int(low) - 1, int(high) + 2)} | {b'-0'}
+    found = []
+    with open(TOWNS, 'rb') as stream:
+        lines = re.finditer(rb'(?m)^[^\n]*\t(?:%s)\.\d+\t[^\n]*' % b'|'.join(sorted(degrees)), stream.read())
+    for match in lines:
+        _, town, population = _town(match.group())
+        if low <= town['lat'] <= high:
+            distance = _distance_km(position, (town['lat'], town['lng']))
+            if distance <= reach_km:
+                found.append((distance, population, town))
+    return found
 
 
 def nearest(position):
-    """city, state and country for a position; blank where nothing is near."""
-    here = unit_vector(*position)
+    """city, state and country for a position; blank where nothing is near.
 
-    def closeness(row):
-        return sum(x * y for x, y in zip(here, unit_vector(row[2], row[3])))
-
-    town = _town(max(_towns(), key=closeness))
-    distance = _distance_km(position, (town['lat'], town['lng']))
-    if distance > REGION_KM:
-        return {'city': '', 'state': '', 'country': ''}
-    return {'city': town['city'] if distance <= CITY_KM else '',
-            'state': town['state'], 'country': town['country']}
+    The closest town settles the state and country. Within those a city counts
+    from its edge, not its centre, so a photo in Denver is not named after a suburb.
+    """
+    close = _near(position, CITY_KM + CITY_EDGE_KM)
+    if not any(distance <= CITY_KM for distance, _, _ in close):
+        close = _near(position, REGION_KM)
+        if not close:
+            return {'city': '', 'state': '', 'country': ''}
+        _, _, town = min(close, key=lambda c: c[0])
+        return {'city': '', 'state': town['state'], 'country': town['country']}
+    _, _, closest = min(close, key=lambda c: c[0])
+    region = {'state': closest['state'], 'country': closest['country']}
+    _, _, town = min((c for c in close if all(c[2][k] == region[k] for k in region)),
+                     key=lambda c: c[0] - min(CITY_EDGE_KM, 0.01 * math.sqrt(c[1])))
+    return dict(region, city=town['city'])
 
 
 def _plain(text):
     decomposed = unicodedata.normalize('NFKD', text.casefold())
-    return ''.join(c for c in decomposed if not unicodedata.combining(c)).strip()
+    text = ''.join(c for c in decomposed if not unicodedata.combining(c)).replace('.', '')
+    return re.sub(r'^saint\b', 'st', ' '.join(text.replace('-', ' ').split()))
+
+
+def _coordinates(query):
+    """(lat, lng) from "11.985, 121.906", as Google Maps copies it, or None."""
+    match = re.fullmatch(r'\s*\(?\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*\)?\s*', query)
+    position = (float(match.group(1)), float(match.group(2))) if match else None
+    return position if position and abs(position[0]) <= 90 and abs(position[1]) <= 180 else None
 
 
 def search_towns(query):
-    """Towns whose name starts with the query; "name, region" narrows it."""
-    name, _, region = (part.strip() for part in _plain(query).partition(','))
+    """Towns whose name starts with the query, largest first.
+
+    "name, region" narrows it to a state or country. Coordinates give that exact spot.
+    """
+    position = _coordinates(query)
+    if position:
+        return [dict(nearest(position), lat=position[0], lng=position[1], exact=True)]
+    name, _, region = (part.strip() for part in query.partition(','))
+    name, region = _plain(name), _plain(region)
     if len(name) < 2:
         return []
+    region = _plain(english_country(region))
+    with open(TOWNS, 'rb') as stream:
+        lines = re.finditer(rb'(?m)^%s[^\n]*' % re.escape(name.encode('utf-8')), stream.read())
     found = []
-    for row in _towns():
-        names = {_plain(row[0]), _plain(row[5])}
-        if any(n.startswith(name) for n in names if n) and (not region or _plain(row[1]).startswith(region)):
-            found.append((name not in names, row[0], row[1], _town(row)))
-    return [town for _, _, _, town in sorted(found, key=lambda f: f[:3])[:MATCHES]]
+    for match in lines:
+        key, town, population = _town(match.group())
+        state = _STATE_NAMES.get(town['state'], '')
+        if not region or any(_plain(r).startswith(region) for r in (town['state'], state, town['country']) if r):
+            found.append((key != name, -population, town))
+    return [town for _, _, town in sorted(found, key=lambda f: f[:2])[:MATCHES]]
 
 
 # ── The book ─────────────────────────────────────────────────────────────────
@@ -259,6 +299,7 @@ def add(data_dir, source, source_name='', chosen=None, album=''):
         if not position or not (-90 <= position[0] <= 90 and -180 <= position[1] <= 180):
             raise BookError('that location is not valid')
         where = {key: _text(chosen.get(key)) for key in ('city', 'state', 'country')}
+        where['state'] = US_STATES.get(where['state'].lower(), where['state'])
     elif position:
         where = nearest(position)
     else:
@@ -287,7 +328,7 @@ def add(data_dir, source, source_name='', chosen=None, album=''):
             reply.update(duplicate=True, restored=True, place=_summary(known))
             return reply
 
-        if chosen:  # a town centre: join only other unnamed uploads from that town
+        if chosen and not chosen.get('exact'):  # a town centre: join only other unnamed uploads from that town
             matches = [e for e in entries if e.get('source') == 'upload' and not e.get('name')
                        and _album(e) == album and all(e.get(k, '') == where[k] for k in where)]
         else:
@@ -356,6 +397,7 @@ def update(data_dir, wanted, changes):
         for key in ('name', 'city', 'state', 'country'):
             if key in changes:
                 entry[key] = _text(changes[key])
+        entry['state'] = US_STATES.get(_text(entry.get('state')).lower(), _text(entry.get('state')))
         if 'album' in changes:
             entry['album'] = album_name(changes['album'])
         if 'date' in changes:

@@ -5,6 +5,9 @@ All notable Vinyltron changes are tracked here. Versions should match `VERSION`,
 
 ## [Unreleased]
 
+- The Photo Manager finds villages, islands, beaches and national parks, by searching Open-Meteo for
+  the name you type. It also takes coordinates pasted from Google Maps.
+- Photos with a location are named from a list of 65,000 towns on the player, up from 7,300.
 - The steps for installing from a zip work on a fresh Volumio, which has no `unzip`.
 - When onboard or HDMI audio is selected, the PWM message says to restart the player after choosing
   another output. Reinstalling was never needed.

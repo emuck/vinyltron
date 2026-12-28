@@ -40,7 +40,6 @@ LAYERS = {
 COUNTRIES = 'ne_50m_admin_0_countries'
 CITIES = 'ne_50m_populated_places_simple'
 CITY_SCALERANK = 2  # larger numbers are smaller towns
-GAZETTEER = 'ne_10m_populated_places_simple'  # for naming where a photo was taken
 TOLERANCE_PX = 0.5
 MAX_POINTS = 64
 DENSIFY_DEGREES = 3.0
@@ -196,19 +195,6 @@ def region(properties):
     return properties['adm0name']
 
 
-def gazetteer(geojson):
-    """[name, region, lat, lon, ISO-A3, plain name] of every town, plain name '' if the same."""
-    result = []
-    for feature in geojson['features']:
-        p = feature['properties']
-        if p['featurecla'] in ('Scientific station', 'Historic place') or not p['name']:
-            continue
-        plain = p.get('nameascii') or ''
-        result.append([p['name'], region(p), round(p['latitude'], 4), round(p['longitude'], 4),
-                       p['adm0_a3'], '' if plain == p['name'] else plain])
-    return sorted(result)
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--out', default=OUTPUT_DIR)
@@ -228,7 +214,7 @@ def main():
                        '%6d polylines %7d points' % (len(lines), sum(len(line) for line in lines)))
     entries = countries(fetch(COUNTRIES))
     total += write('countries', encode_countries(entries), '%6d countries              ' % len(entries))
-    for name, rows in (('cities', cities(fetch(CITIES))), ('gazetteer', gazetteer(fetch(GAZETTEER)))):
+    for name, rows in (('cities', cities(fetch(CITIES))),):
         data = json.dumps(rows, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
         with open(os.path.join(args.out, name + '.json'), 'wb') as stream:
             stream.write(data)

@@ -520,6 +520,42 @@
         });
     }
 
+    // Places by name from Open-Meteo, which knows villages, islands and parks too. Only the
+    // typed name is sent. Offline, or for coordinates, the player answers from its own list.
+    var PLACE_KINDS = /^(PPL(?![XHQW])|ISL|ATOL|RSRT|BCH|MT|PRK|RESN)/;
+
+    // The search leaves the country out for territories such as Aruba, but always has its code.
+    function countryName(code) {
+        try { return new Intl.DisplayNames(['en'], {type: 'region'}).of(code); } catch (e) { return ''; }
+    }
+
+    function findPlaces(query) {
+        var local = function () {
+            return api('places/cities?q=' + encodeURIComponent(query)).then(function (data) { return data.cities; });
+        };
+        if (query.trim().length < 2 || /^[\s(]*-?\d/.test(query)) return local();
+        var stop = new AbortController();
+        var timer = setTimeout(function () { stop.abort(); }, 5000);
+        return fetch('https://geocoding-api.open-meteo.com/v1/search?count=40&language=en&name=' +
+                encodeURIComponent(query.trim()), {signal: stop.signal, referrerPolicy: 'no-referrer'})
+            .then(function (response) {
+                if (!response.ok) throw new Error('search failed');
+                return response.json();
+            })
+            .then(function (data) {
+                return (data.results || []).filter(function (r) {
+                    return PLACE_KINDS.test(r.feature_code) && r.country_code &&
+                        (!/^(PRK|RESN)/.test(r.feature_code) || /national park/i.test(r.name));
+                }).slice(0, 12).map(function (r) {
+                    var country = countryName(r.country_code) || r.country || '';
+                    return {city: r.name, state: r.country_code === 'US' ? r.admin1 || '' : '', country: country,
+                        lat: r.latitude, lng: r.longitude, label: [r.name, r.admin1, country].filter(Boolean).join(', ')};
+                });
+            })
+            .then(function (places) { return places.length ? places : local(); }, local)
+            .finally(function () { clearTimeout(timer); });
+    }
+
     // A search box that lists matching towns; onPick gets the one chosen.
     function townPicker(onPick) {
         var box = make('div');
@@ -527,23 +563,29 @@
         var list = make('div');
         var timer;
         input.type = 'search';
-        input.placeholder = 'Town name, e.g. Portland, OR';
+        input.placeholder = 'Town, island or map coordinates';
         input.addEventListener('input', function () {
             clearTimeout(timer);
             timer = setTimeout(function () {
                 var query = input.value;
-                api('places/cities?q=' + encodeURIComponent(query)).then(function (data) {
+                findPlaces(query).then(function (places) {
                     if (query !== input.value) return;
                     list.textContent = '';
-                    data.cities.forEach(function (town) {
-                        list.appendChild(button([town.city, town.state, town.country].filter(Boolean).join(', '),
-                            function () { onPick(town); }));
+                    places.forEach(function (town) {
+                        var label = town.label || [town.city, town.state, town.country].filter(Boolean).join(', ');
+                        if (town.exact) label = 'This exact spot' + (label ? ', near ' + label : '');
+                        list.appendChild(button(label, function () { onPick(town); }));
                     });
+                    if (!places.length && query.trim().length > 1) {
+                        list.appendChild(make('div', 'muted', 'Not found. Try a larger town nearby, or paste ' +
+                            'coordinates from Google Maps, such as 11.985, 121.906.'));
+                    }
                 }).catch(function (err) { setStatus(err.message); });
             }, 300);
         });
         box.appendChild(input);
         box.appendChild(list);
+        box.appendChild(make('div', 'muted', 'Place search: Open-Meteo, with data from GeoNames.'));
         return box;
     }
 
@@ -614,14 +656,14 @@
             input.setAttribute('aria-label', field[1]);
             inputs[field[0]] = card.appendChild(input);
         });
-        var note = make('div', 'muted', 'To move the dot, pick a town:');
+        var note = make('div', 'muted', 'To move the dot, pick a town or paste coordinates:');
         card.appendChild(note);
         card.appendChild(townPicker(function (town) {
             moved = town;
             inputs.city.value = town.city;
             inputs.state.value = town.state;
             inputs.country.value = town.country;
-            note.textContent = 'Will move to ' + town.city + ' when saved.';
+            note.textContent = 'Will move to ' + (town.exact ? 'that exact spot' : town.city) + ' when saved.';
         }));
         card.appendChild(button('Save', function () {
             var changes = {};

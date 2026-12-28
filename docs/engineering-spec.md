@@ -369,7 +369,7 @@ conversion may take up to 3 minutes; an upload that stops sending for a minute i
 The manager's Globe tab maintains the Globe screensaver's photo book (`places.json` and
 `photos/` under `[globe] data_dir`). The plugin routes `/api/places*` to `photo_book.py`,
 which reads each upload's EXIF date and GPS position, names the nearest town from
-`assets/globe/gazetteer.json` (Natural Earth, offline), and writes the book under a file lock,
+`assets/globe/towns.tsv` (GeoNames, offline; the page searches typed names with Open-Meteo first), and writes the book under a file lock,
 keeping the previous version as `places.json.bak`. It never overwrites a file it cannot parse.
 POSTs to these routes must be `application/json`. A POST whose `Origin` header names anything but the manager's own page is refused; one with no `Origin` header (a script rather than a browser) is accepted. Choosing the album shown reloads
 the daemon. After other edits the plugin waits for 8 seconds without further edits and then
