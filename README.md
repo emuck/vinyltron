@@ -112,8 +112,8 @@ http://volumio.local:3018/photos
 ```
 
 (Use your player's address if `volumio.local` does not resolve.) The default port is `3018`. If that conflicts with another service on the Pi, change
-**Photo Manager Port** in the plugin's **Idle / Photo Fallback** settings and save. The photo manager
-restarts on the new port immediately.
+**Photo Manager Port**, which then appears under **When Idle** in the plugin's settings, and save. The photo
+manager restarts on the new port immediately.
 
 Its **Globe** tab builds the [Globe photo book](docs/screensavers.md#photo-book): photos are
 placed by the date and location in them, grouped into albums, and you choose which album the
@@ -128,8 +128,9 @@ For users:
 
 - [Install guide](docs/install.md)
 - [Hardware setup](docs/hardware.md)
+- [Settings](docs/settings.md)
 - [Screensavers](docs/screensavers.md)
-- [Radio and scrolling info](docs/radio-and-scrolling.md)
+- [Radio and scrolling text](docs/radio-and-scrolling.md)
 - [Mixed Rotation](docs/mixed-rotation.md)
 - [Current Weather](docs/weather.md)
 - [Clock and temperature](docs/clock-and-temperature.md)

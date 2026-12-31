@@ -118,8 +118,9 @@ After install and reboot:
    - `Bonnet` if the GPIO4-to-GPIO18 quality jumper is not installed
    - `Direct GPIO` if wiring the panel directly to the Pi
 3. Confirm **Rotation** matches the mounted panel orientation.
-4. Open the **Photo Manager** URL shown in the **Idle / Photo Fallback** settings from a
-   device on the same network.
+4. Under **When Idle**, press **Open Photo Manager** to add your own photos.
+
+[Settings](settings.md) describes the whole page.
 
 The photo manager defaults to:
 
@@ -130,9 +131,8 @@ http://volumio.local:3018/photos
 Its **Globe** tab builds the [Globe screensaver photo book](screensavers.md#photo-book) from
 phone photos.
 
-If port `3018` is unavailable, the Settings page shows an unavailable-port
-message. Change **Photo Manager Port** to an unused port from `1024` to
-`65535` and save.
+If port `3018` is unavailable, **When Idle** on the settings page says so and
+shows **Photo Manager Port**. Choose an unused port from `1024` to `65535` and save.
 
 ## Uninstall
 

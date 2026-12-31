@@ -29,14 +29,14 @@ jobs:
           python3 -m json.tool plugin/config.json > /dev/null
 
       - name: Validate plugin JS syntax
-        run: node -c plugin/index.js
+        run: node -c plugin/index.js && node -c plugin/settings.js
 
       - name: Mixed rotation scheduler checks
         run: |
           # The Pi runs Pillow 9.5 (the matrix bindings need Pillow below 10), so test against it.
           python3 -m pip install 'pillow<10' requests toml
           python3 tools/test-mixed-rotation.py
-          node tools/test-mixed-rotation.js
+          node tools/test-settings.js
           python3 tools/test-pwm-setup.py
           node tools/test-pwm-status.js
           node tools/test-photo-manager-http.js

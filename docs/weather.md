@@ -7,8 +7,8 @@ The mode routing, plugin settings, renderer, simulator support, and hardware dis
 are in place.
 
 Album art still wins. When Volumio artwork is enabled and available, weather stops just
-like the other idle modes. With an **Album Art Duration** above 0, weather returns after that many
-seconds while the music plays on; the default, 0, keeps the artwork up. In Mixed Rotation, weather takes its turn with the other modes.
+like the other idle modes. With **Album Art, Then Idle Display**, weather returns after the chosen
+time while the music plays on; the default, **Album Art**, keeps the artwork up. In Mixed Rotation, weather takes its turn with the other modes.
 
 Live weather asks [Open-Meteo](https://open-meteo.com/) over the internet and sends it the
 latitude and longitude you configure. Mock data needs no connection.
@@ -17,11 +17,11 @@ latitude and longitude you configure. Mock data needs no connection.
 
 Open Vinyltron Settings and set:
 
-- **Idle Mode**: `Current Weather`
+- **When Idle**: `Weather`
 - In the **Weather** section: your **latitude** and **longitude**, then save it
 
-Saving the Weather section switches to live data for the coordinates entered, so do not leave them at
-0, 0. Until the first forecast arrives, the display shows made-up sample weather.
+Saving a valid location switches to live data. Without one, the display shows made-up sample weather.
+Until the first forecast arrives, it shows sample weather too.
 
 The weather-specific controls live in the **Weather** settings section.
 
@@ -50,15 +50,16 @@ mock_moon_phase = 0.55
 
 The Volumio Weather settings section is user-facing and focused on live current weather:
 
-- **Location Label**: optional friendly name for logs and future screens
+- **Location Name**: optional, for your own reference
 - **Latitude / Longitude**: manual coordinates used by Open-Meteo
 - **Units**: `Imperial` or `Metric`
-- **Refresh**: live data refresh cadence, clamped to 5-60 minutes
-- **Night Icon**: show computed moon phase after sunset, or keep the weather icon
-- **Bottom Metric**: `Humidity`, `AQI`, or `Wind`
-- **Animation Speed**: weather renderer frame rate
+- **Picture at Night**: show computed moon phase after sunset, or keep the weather icon
+- **Bottom Left**: `Humidity`, `Air Quality`, or `Wind`
 
-Saving the Volumio Weather settings selects the live Open-Meteo source. Mock weather
+How often the forecast is fetched and the animation speed are in
+[`config.toml`](settings.md#settings-in-configtoml).
+
+Mock weather
 controls are intentionally kept out of the Volumio panel; use the simulator or direct TOML
 editing for icon development.
 

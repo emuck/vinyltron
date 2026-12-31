@@ -12,7 +12,7 @@ const sandbox = {
             if (!(filename in files)) throw Error('missing');
             return files[filename];
         }
-    } : name === 'kew' ? {} : require(name)
+    } : name === 'kew' ? {} : name === './settings' ? require(path.join(root, 'plugin/settings.js')) : require(name)
 };
 vm.runInNewContext(fs.readFileSync(path.join(root, 'plugin/index.js'), 'utf8'), sandbox);
 const controller = new sandbox.module.exports({coreCommand: {}, logger: {}});

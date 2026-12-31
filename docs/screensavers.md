@@ -2,29 +2,28 @@
 
 Vinyltron can use an animated screensaver as the idle fallback instead of a static image.
 When Volumio provides artwork and artwork display is enabled, a new album returns the
-matrix to album art. A positive Album Art Duration returns to the screensaver after that
-window; later tracks from the same album do not restart it. Duration `0` keeps artwork on.
+matrix to album art. With **While Music Plays** set to **Album Art, Then Idle Display**, the screensaver
+returns after the chosen time; later tracks from the same album do not restart it.
 
 ## How To Enable
 
-Open Vinyltron Settings and set:
+In Vinyltron Settings, set **When Idle** to `Screensaver` and save. Then, under **Screensaver**:
 
-- **Idle Mode**: `Screensaver`
 - **Screensaver**: `Brian's Brain`, `Langton's Ant`, `Chaos Game`, `Reaction-Diffusion`,
   `Lissajous`, `Gravity Ballet`, `Rain on Glass`, `Radar Garden`, `Globe`, or `Random`
-- **Palette**: choose a color pair or `Random`
+- **Colors**: a color pair or `Random`
 - **Speed**: `Slow`, `Medium`, or `Fast`
-- **Reset Interval**: seconds between random state resets, or `0` to disable
+- **Change Every**: seconds before it starts afresh, or `0` for never
 
 Choose **Screensaver → Random** to pick an engine when the screensaver starts and
-a different engine at every reset interval. **Palette → Random** independently picks
+a different engine at every change. **Colors → Random** independently picks
 a different color pair at the same times. Either setting can be random while the other
-stays fixed. With a reset interval of `0`, the initial choices stay until the screensaver
+stays fixed. With **Change Every** at `0`, the initial choices stay until the screensaver
 next starts. Random choices avoid immediately repeating the previous selection.
 Radar Garden preserves image colors, so changing its palette has no visible effect.
 
 In [Mixed Rotation](mixed-rotation.md), a screensaver slot uses these engine and palette
-choices, but Slot Duration replaces Reset Interval as the scene-change timer.
+choices, but **Time for Each** replaces **Change Every**.
 
 The screensaver appears anywhere Vinyltron would otherwise show fallback art:
 
@@ -32,8 +31,8 @@ The screensaver appears anywhere Vinyltron would otherwise show fallback art:
 - startup while idle
 - scheduled display-on idle state
 - album-art fetch failure
-- playback with Volumio artwork disabled
-- playback after the Album Art Duration expires
+- playback with **Use Idle Display**
+- playback after the **Album Art Time**
 
 During early service startup, Vinyltron keeps the matrix display uninitialized for every
 idle fallback mode. It polls Volumio's local `/status` endpoint and only starts the idle
@@ -128,7 +127,7 @@ Places that name no album are in **My Photos**.
 
 #### From your phone
 
-Open the [Photo Manager](install.md) (the URL is in the plugin's **Idle / Photo Fallback** settings) and either:
+Open the [Photo Manager](install.md) (under **When Idle** in the plugin settings) and either:
 
 - on the **Globe** tab, tap **Add Photos to Globe**; or
 - on the **Idle Photos** tab, add photos as usual: **Add to Globe photo book** is ticked, so
@@ -440,8 +439,7 @@ The config file lives at:
 /data/configuration/user_interface/vinyltron/config.toml
 ```
 
-`[display].startup_delay_seconds` is exposed in the plugin UI as **Startup Delay
-(seconds)**. It is an extra grace period after Volumio's `/status` endpoint reports
+`[display].startup_delay_seconds` is an extra grace period after Volumio's `/status` endpoint reports
 `ready`, before any idle fallback mode starts the matrix. Set it to `0` to start the idle
 display as soon as Volumio reports ready.
 

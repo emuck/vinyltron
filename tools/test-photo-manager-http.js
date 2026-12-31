@@ -23,7 +23,8 @@ const mocks = {
         conversions.push(done);
         return {stdin: {on() {}, end() {}}};
     }},
-    kew: {}
+    kew: {},
+    './settings': require('../plugin/settings.js')
 };
 const sandbox = {
     module: {exports: {}}, __dirname: path.join(root, 'plugin'), console, process, URL, Buffer, setTimeout, clearTimeout,
@@ -151,7 +152,7 @@ controller.photoServer.on('listening', async () => {
         assert.equal(controller._uploading, false);
         silent.destroy();
         // Text from a setting is written as typed, not expanded.
-        const patched = controller._patchTomlInSection('[a]\nkey = "x"\n', 'a', 'key', '"$&$1"');
+        const patched = require('../plugin/settings.js').patchToml('[a]\nkey = "x"\n', 'a', 'key', '"$&$1"');
         assert.equal(patched, '[a]\nkey = "$&$1"\n');
         assert.deepEqual(failures.filter(m => !/photo manager request failed|converter failed|cannot start/.test(m)), []);
         console.log('Photo Manager HTTP checks passed.');

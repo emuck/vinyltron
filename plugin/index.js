@@ -8,6 +8,7 @@ var execFile = childProcess.execFile;
 var http = require('http');
 var path = require('path');
 var os = require('os');
+var settings = require('./settings');
 
 var CONFIG_TOML = '/data/configuration/user_interface/vinyltron/config.toml';
 var BUNDLED_CONFIG_TOML = __dirname + '/vinyltron/config.toml';
@@ -129,131 +130,84 @@ ControllerVinyltron.prototype._pwmStatusText = function() {
     return status ? 'Waiting for display initialization (schedule off or Volumio starting). Refresh settings afterward to see actual PWM mode.' : 'PWM status unavailable. Start Vinyltron and refresh settings.';
 };
 
+// Photo Manager and settings page both save through here. Returns false when nothing could be written.
+ControllerVinyltron.prototype._patchConfigToml = function(fields) {
+    try {
+        var content = fs.readFileSync(CONFIG_TOML, 'utf8');
+        // Written beside the file and then moved over it, so a power cut cannot leave half a file.
+        fs.writeFileSync(CONFIG_TOML + '.part', settings.writeToml(content, fields), 'utf8');
+        fs.renameSync(CONFIG_TOML + '.part', CONFIG_TOML);
+        this.logger.info('Vinyltron: updated config.toml fields: ' + Object.keys(fields).join(', '));
+        return true;
+    } catch (e) {
+        this.logger.error('Vinyltron: failed to update config.toml: ' + e);
+        return false;
+    }
+};
+
+// config.toml is what counts: it may have been edited by hand since the plugin last looked.
+ControllerVinyltron.prototype._syncVConfFromToml = function() {
+    var self = this;
+    try {
+        var found = settings.readToml(fs.readFileSync(CONFIG_TOML, 'utf8'));
+        Object.keys(found).forEach(function(id) {
+            if (self.config.get(id) !== found[id]) self.config.set(id, found[id]);
+        });
+    } catch (e) {
+        self.logger.error('Vinyltron: failed to read settings from config.toml: ' + e);
+    }
+};
+
+ControllerVinyltron.prototype._page = function() {
+    var self = this;
+    self._syncVConfFromToml();
+    return settings.toPage(function(id) { return self._setting(id); });
+};
+
+// A stored setting. One added since the player was set up has its default until it is first saved.
+ControllerVinyltron.prototype._setting = function(id) {
+    var value = this.config.get(id);
+    if (value !== undefined && value !== null) return value;
+    if (!this.defaults) this.defaults = fs.readJsonSync(__dirname + '/config.json');
+    return this.defaults[id] && this.defaults[id].value;
+};
+
 ControllerVinyltron.prototype.getUIConfig = function() {
     var defer = libQ.defer();
     var self = this;
 
     try {
         var uiconf = fs.readJsonSync(__dirname + '/UIConfig.json');
-        var s = uiconf.sections;
+        var page = self._page();
+        page.pwm_status = self._pwmStatusText();
+        page.photo_manager_port = self._photoManagerPort();
+        page.photo_manager_problem = self.photoManagerError || '';
 
-        var brightness = self.config.get('brightness').toString();
-        s[0].content[0].value = {value: brightness, label: brightness + '%'};
-        var gamma = self.config.get('gamma');
-        s[0].content[1].value = {value: gamma, label: gamma};
-        s[0].content[2].value = self.config.get('volumio_artwork_enabled') !== false;
-        var saved_progress_bar_height = self.config.get('progress_bar_height');
-        var progress_bar_height = (saved_progress_bar_height === undefined || saved_progress_bar_height === null ? 0 : saved_progress_bar_height).toString();
-        s[0].content[3].value = progress_bar_height;
-        var progress_bar_foreground = self.config.get('progress_bar_foreground') || '255,255,255';
-        s[0].content[4].value = progress_bar_foreground;
-        var progress_bar_background = self.config.get('progress_bar_background');
-        if (progress_bar_background === undefined || progress_bar_background === null) progress_bar_background = '';
-        s[0].content[5].value = progress_bar_background;
-        s[0].content[6].value = self.config.get('format_badge');
-        var format_font = self.config.get('format_font') || 'tom_thumb';
-        s[0].content[7].value = {value: format_font, label: self._labelForFormatFont(format_font)};
-        var badge_duration = (self.config.get('badge_duration') || 10).toString();
-        s[0].content[8].value = badge_duration;
-        var album_art_duration = self._validAlbumArtDuration(self.config.get('album_art_duration'));
-        s[0].content[9].value = album_art_duration.toString();
-        var startup_delay_seconds = self._validStartupDelaySeconds(self.config.get('startup_delay_seconds'));
-        s[0].content[10].value = startup_delay_seconds.toString();
-
-        var scroll = self._scrollSettings(function(key) { return self.config.get(key); });
-        var scroll_section = s.filter(function(section) { return section.id === 'section_scroll'; })[0];
-        scroll_section.content.forEach(function(item) {
-            var value = scroll[item.id];
-            if (item.element === 'switch') {
-                item.value = value;
-            } else if (item.element === 'select') {
-                var option = item.options.filter(function(o) { return o.value === value; })[0];
-                item.value = {value: value, label: option ? option.label : 'Custom (' + value + ')'};
-            } else {
-                item.value = value.toString();
-            }
+        uiconf.sections.forEach(function(section) {
+            section.content.forEach(function(item) {
+                var value = page[item.id];
+                if (item.id === 'photo_manager_open') {
+                    item.onClick.url = self._photoManagerUrl();
+                    item.doc += ' Address: ' + item.onClick.url;
+                    item.hidden = !!self.photoManagerError;
+                } else if (item.id === 'photo_manager_problem') {
+                    item.hidden = !self.photoManagerError;
+                } else if (item.id === 'photo_manager_port') {
+                    item.hidden = !self.photoManagerError && value === PHOTO_MANAGER_PORT_DEFAULT;
+                } else if (item.id === 'fallback_selected_image') {
+                    item.options = self._idleImageOptions(self.config.get('fallback_image_folder') || DEFAULT_IDLE_FOLDER);
+                }
+                if (item.element === 'switch') {
+                    item.value = String(value) === 'true';
+                } else if (item.element === 'input') {
+                    item.value = value === undefined || value === null ? '' : String(value);
+                } else if (item.element === 'select') {
+                    value = value === undefined || value === null ? '' : String(value);
+                    var option = item.options.filter(function(o) { return o.value === value; })[0];
+                    item.value = {value: value, label: option ? option.label : value ? 'Custom (' + value + ')' : 'Choose'};
+                }
+            });
         });
-
-        var ambient = self._ambientSettings(function(key) { return self.config.get(key); });
-        var ambient_section = s.filter(function(section) { return section.id === 'section_ambient'; })[0];
-        ambient_section.content.forEach(function(item) {
-            var value = String(ambient[item.id]);
-            item.value = item.options.filter(function(o) { return o.value === value; })[0];
-        });
-
-        var fallback_mode = self._validFallbackMode(self.config.get('fallback_mode') || 'single');
-        var fallback_image_folder = self.config.get('fallback_image_folder') || DEFAULT_IDLE_FOLDER;
-        var fallback_selected_image = self.config.get('fallback_selected_image') || '';
-        var fallback_rotate_seconds = self.config.get('fallback_rotate_seconds');
-        if (fallback_rotate_seconds === undefined || fallback_rotate_seconds === null) fallback_rotate_seconds = 300;
-        fallback_rotate_seconds = self._validFallbackRotateSeconds(fallback_rotate_seconds);
-        var idle_options = self._idleImageOptions(fallback_image_folder);
-        s[1].content[0].value = {value: fallback_mode, label: self._labelForFallbackMode(fallback_mode)};
-        s[1].content[1].value = fallback_image_folder;
-        s[1].content[2].options = idle_options;
-        s[1].content[2].value = {
-            value: fallback_selected_image,
-            label: self._labelForIdleImage(fallback_selected_image, idle_options)
-        };
-        s[1].content[3].value = fallback_rotate_seconds.toString();
-        var photo_manager_port = self._photoManagerPort();
-        if (self.photoManagerError) {
-            s[1].content[4].value = 'Unavailable on port ' + photo_manager_port + ': ' + self.photoManagerError + '. Change Photo Manager Port below and save.';
-        } else {
-            s[1].content[4].value = self._photoManagerUrl();
-        }
-        s[1].content[5].value = photo_manager_port.toString();
-
-        var screensaver_engine = self._validScreensaverEngine(self.config.get('screensaver_engine') || 'brians_brain');
-        s[2].content[0].value = {value: screensaver_engine, label: self._labelForScreensaverEngine(screensaver_engine)};
-        var screensaver_palette = self.config.get('screensaver_palette') || 'cyan_amber';
-        screensaver_palette = self._validScreensaverPalette(screensaver_palette);
-        s[2].content[1].value = {value: screensaver_palette, label: self._labelForScreensaverPalette(screensaver_palette)};
-        var screensaver_fps = self._validScreensaverFps(self.config.get('screensaver_fps'));
-        s[2].content[2].value = {value: screensaver_fps.toString(), label: self._labelForScreensaverFps(screensaver_fps)};
-        var screensaver_reset_seconds = self._validScreensaverResetSeconds(self.config.get('screensaver_reset_seconds'));
-        s[2].content[3].value = screensaver_reset_seconds.toString();
-
-        s[5].content[0].value = self.config.get('weather_location_label') || '';
-        var weather_latitude = self._validWeatherLatitude(self.config.get('weather_latitude'));
-        s[5].content[1].value = weather_latitude.toString();
-        var weather_longitude = self._validWeatherLongitude(self.config.get('weather_longitude'));
-        s[5].content[2].value = weather_longitude.toString();
-        var weather_units = self._validWeatherUnits(self.config.get('weather_units') || 'imperial');
-        s[5].content[3].value = {value: weather_units, label: self._labelForWeatherUnits(weather_units)};
-        var weather_refresh_minutes = self._validWeatherRefreshMinutes(self.config.get('weather_refresh_minutes'));
-        s[5].content[4].value = {value: weather_refresh_minutes.toString(), label: weather_refresh_minutes + ' minutes'};
-        var weather_night_icon = self._validWeatherNightIcon(self.config.get('weather_night_icon') || 'moon');
-        s[5].content[5].value = {value: weather_night_icon, label: self._labelForWeatherNightIcon(weather_night_icon)};
-        var weather_secondary_metric = self._validWeatherSecondaryMetric(self.config.get('weather_secondary_metric') || 'humidity');
-        s[5].content[6].value = {value: weather_secondary_metric, label: self._labelForWeatherSecondaryMetric(weather_secondary_metric)};
-        var weather_fps = self._validWeatherFps(self.config.get('weather_fps'));
-        s[5].content[7].value = {value: weather_fps.toString(), label: self._labelForWeatherFps(weather_fps)};
-
-        var rotation = self.config.get('rotation');
-        s[3].content[0].value = {value: rotation, label: rotation + '°'};
-        var hardware_mapping = self.config.get('hardware_mapping') || 'adafruit-hat-pwm';
-        s[3].content[1].value = {value: hardware_mapping, label: self._labelForHardwareMapping(hardware_mapping)};
-        var limit_refresh_rate_hz = self.config.get('limit_refresh_rate_hz');
-        if (limit_refresh_rate_hz === undefined || limit_refresh_rate_hz === null) limit_refresh_rate_hz = 0;
-        limit_refresh_rate_hz = parseInt(limit_refresh_rate_hz);
-        if (isNaN(limit_refresh_rate_hz)) limit_refresh_rate_hz = 0;
-        limit_refresh_rate_hz = self._validRefreshLimit(limit_refresh_rate_hz);
-        s[3].content[2].value = limit_refresh_rate_hz.toString();
-        s[3].content[3].value = self._pwmStatusText();
-
-        s[4].content[0].value = self.config.get('display_on');
-        s[4].content[1].value = self.config.get('schedule_enabled');
-        s[4].content[2].value = self.config.get('schedule_on_time') || '08:00';
-        s[4].content[3].value = self.config.get('schedule_off_time') || '23:00';
-
-        ['photos', 'screensavers', 'weather', 'album_art'].forEach(function(name, i) {
-            var value = self.config.get('rotation_' + name);
-            s[6].content[i].value = value !== false && value !== 'false';
-        });
-        s[6].content[4].value = self._validRotationSlotSeconds(self.config.get('rotation_slot_seconds')).toString();
-        var rotation_order = self.config.get('rotation_order') === 'sequential' ? 'sequential' : 'shuffle';
-        s[6].content[5].value = {value: rotation_order, label: rotation_order === 'sequential' ? 'Sequential' : 'Shuffle'};
         defer.resolve(uiconf);
     } catch (e) {
         self.logger.error('Vinyltron: getUIConfig failed: ' + e);
@@ -302,496 +256,72 @@ ControllerVinyltron.prototype._service = function(action, reason, rejectOnError)
     return defer.promise;
 };
 
-ControllerVinyltron.prototype._syncVConfFromToml = function() {
-    try {
-        var content = fs.readFileSync(CONFIG_TOML, 'utf8');
-        var mappings = [
-            ['display', 'brightness', 'brightness', 'number'],
-            ['display', 'gamma', 'gamma', 'string'],
-            ['display', 'rotation', 'rotation', 'string'],
-            ['display', 'hardware_mapping', 'hardware_mapping', 'string'],
-            ['display', 'limit_refresh_rate_hz', 'limit_refresh_rate_hz', 'number'],
-            ['display', 'startup_delay_seconds', 'startup_delay_seconds', 'number'],
-            ['display', 'display_on', 'display_on', 'boolean'],
-            ['volumio', 'artwork_enabled', 'volumio_artwork_enabled', 'boolean'],
-            ['fallback', 'mode', 'fallback_mode', 'string'],
-            ['rotation', 'photos', 'rotation_photos', 'boolean'],
-            ['rotation', 'screensavers', 'rotation_screensavers', 'boolean'],
-            ['rotation', 'weather', 'rotation_weather', 'boolean'],
-            ['rotation', 'album_art', 'rotation_album_art', 'boolean'],
-            ['rotation', 'slot_seconds', 'rotation_slot_seconds', 'number'],
-            ['rotation', 'order', 'rotation_order', 'string'],
-            ['fallback', 'image_folder', 'fallback_image_folder', 'string'],
-            ['fallback', 'selected_image', 'fallback_selected_image', 'string'],
-            ['fallback', 'rotate_seconds', 'fallback_rotate_seconds', 'number'],
-            ['screensaver', 'engine', 'screensaver_engine', 'string'],
-            ['screensaver', 'palette', 'screensaver_palette', 'string'],
-            ['screensaver', 'fps', 'screensaver_fps', 'number'],
-            ['screensaver', 'reset_seconds', 'screensaver_reset_seconds', 'number'],
-            ['weather', 'source', 'weather_source', 'string'],
-            ['weather', 'latitude', 'weather_latitude', 'number'],
-            ['weather', 'longitude', 'weather_longitude', 'number'],
-            ['weather', 'location_label', 'weather_location_label', 'string'],
-            ['weather', 'units', 'weather_units', 'string'],
-            ['weather', 'refresh_minutes', 'weather_refresh_minutes', 'number'],
-            ['weather', 'night_icon', 'weather_night_icon', 'string'],
-            ['weather', 'fps', 'weather_fps', 'number'],
-            ['weather', 'mock_condition', 'weather_mock_condition', 'string'],
-            ['weather', 'mock_night', 'weather_mock_night', 'boolean'],
-            ['weather', 'mock_moon_phase', 'weather_mock_moon_phase', 'number'],
-            ['weather', 'secondary_metric', 'weather_secondary_metric', 'string'],
-            ['overlays', 'progress_bar', 'progress_bar', 'boolean'],
-            ['overlays', 'progress_bar_height', 'progress_bar_height', 'number'],
-            ['overlays', 'progress_bar_foreground', 'progress_bar_foreground', 'rgb'],
-            ['overlays', 'progress_bar_background', 'progress_bar_background', 'rgb'],
-            ['overlays', 'format_badge', 'format_badge', 'boolean'],
-            ['overlays', 'format_font', 'format_font', 'string'],
-            ['overlays', 'badge_duration', 'badge_duration', 'number'],
-            ['overlays', 'album_art_duration', 'album_art_duration', 'number'],
-            ['overlays', 'scroll_info', 'scroll_info', 'string'],
-            ['overlays', 'scroll_after_art', 'scroll_after_art', 'boolean'],
-            ['overlays', 'scroll_color', 'scroll_color', 'rgb'],
-            ['overlays', 'scroll_offset', 'scroll_offset', 'number'],
-            ['overlays', 'scroll_pause_seconds', 'scroll_pause_seconds', 'number'],
-            ['overlays', 'scroll_speed', 'scroll_speed', 'string'],
-            ['ambient', 'show', 'ambient_show', 'string'],
-            ['ambient', 'style', 'ambient_style', 'string'],
-            ['ambient', 'place', 'ambient_place', 'string'],
-            ['ambient', 'clock_hours', 'ambient_clock_hours', 'number'],
-            ['schedule', 'enabled', 'schedule_enabled', 'boolean'],
-            ['schedule', 'on_time', 'schedule_on_time', 'string'],
-            ['schedule', 'off_time', 'schedule_off_time', 'string']
-        ];
-
-        for (var i = 0; i < mappings.length; i++) {
-            var m = mappings[i];
-            var raw = this._tomlValue(content, m[0], m[1]);
-            if (raw !== null) {
-                this.config.set(m[2], this._coerceTomlValue(raw, m[3]));
-            }
-        }
-        this.logger.info('Vinyltron: synchronized plugin settings from ' + CONFIG_TOML);
-    } catch (e) {
-        this.logger.error('Vinyltron: failed to synchronize plugin settings from TOML: ' + e);
-    }
-};
-
 // Save idle image settings — hot via SIGHUP, no restart needed
-ControllerVinyltron.prototype.saveIdle = function(data) {
+// One Save button per section of the settings page.
+[
+    ['savePower', 'section_power'],
+    ['saveMusic', 'section_music'],
+    ['saveIdle', 'section_idle'],
+    ['saveScreensaver', 'section_screensaver'],
+    ['saveWeather', 'section_weather'],
+    ['saveOverlays', 'section_overlays'],
+    ['saveHardware', 'section_hardware']
+].forEach(function(entry) {
+    ControllerVinyltron.prototype[entry[0]] = function(data) {
+        return this._saveSection(entry[1], data || {});
+    };
+});
+
+ControllerVinyltron.prototype._saveSection = function(id, data) {
     var self = this;
-    data = data || {};
+    var get = function(key) { return self._setting(key); };
+    var toast = function(type, message) { self.commandRouter.pushToastMessage(type, 'Vinyltron', message); };
 
-    var fallback_mode = data['fallback_mode'] ? data['fallback_mode']['value'] : 'single';
-    var fallback_image_folder = data['fallback_image_folder'] && data['fallback_image_folder']['value'] !== undefined ? data['fallback_image_folder']['value'] : data['fallback_image_folder'];
-    var fallback_selected_image = data['fallback_selected_image'] ? data['fallback_selected_image']['value'] : '';
-    var fallback_rotate_seconds_value = data['fallback_rotate_seconds'] && data['fallback_rotate_seconds']['value'] !== undefined ? data['fallback_rotate_seconds']['value'] : data['fallback_rotate_seconds'];
-    var fallback_rotate_seconds = self._validFallbackRotateSeconds(fallback_rotate_seconds_value);
-    var photo_manager_port_value = data['photo_manager_port'] && data['photo_manager_port']['value'] !== undefined ? data['photo_manager_port']['value'] : data['photo_manager_port'];
-    var photo_manager_port = self._validPhotoManagerPort(photo_manager_port_value);
-
-    fallback_mode = self._validFallbackMode(fallback_mode);
-    fallback_image_folder = fallback_image_folder || DEFAULT_IDLE_FOLDER;
-    fallback_selected_image = self._sanitizeFilename(fallback_selected_image);
-
-    fs.ensureDirSync(fallback_image_folder);
-
-    var photo_manager_port_changed = photo_manager_port !== self._photoManagerPort();
-
-    self.config.set('fallback_mode', fallback_mode);
-    self.config.set('fallback_image_folder', fallback_image_folder);
-    self.config.set('fallback_selected_image', fallback_selected_image);
-    self.config.set('fallback_rotate_seconds', fallback_rotate_seconds);
-    self.config.set('photo_manager_port', photo_manager_port);
-
-    self.logger.info('Vinyltron: saving idle settings: ' + JSON.stringify({
-        fallback_mode: fallback_mode,
-        fallback_image_folder: fallback_image_folder,
-        fallback_selected_image: fallback_selected_image,
-        fallback_rotate_seconds: fallback_rotate_seconds,
-        photo_manager_port: photo_manager_port
-    }));
-
-    self._patchConfigToml({
-        fallback_mode: fallback_mode,
-        fallback_image_folder: fallback_image_folder,
-        fallback_selected_image: fallback_selected_image,
-        fallback_rotate_seconds: fallback_rotate_seconds
+    self._syncVConfFromToml();
+    var section = fs.readJsonSync(__dirname + '/UIConfig.json').sections.filter(function(s) { return s.id === id; })[0];
+    var change = settings.fromPage(section, data, get);
+    // Only these are read when the matrix is set up; everything else is applied by a reload.
+    var restart = ['rotation', 'hardware_mapping', 'limit_refresh_rate_hz'].some(function(key) {
+        return change.fields[key] !== undefined && change.fields[key] !== get(key);
     });
 
-    if (photo_manager_port_changed) {
-        self.logger.info('Vinyltron: restarting photo manager on port ' + photo_manager_port);
-        self._stopPhotoManager();
-        self._startPhotoManager();
+    if (!self._patchConfigToml(change.fields)) {
+        toast('error', 'The settings could not be saved.');
+        return libQ.resolve();
     }
-
-    self._service('reload', 'idle settings save');
-
-    return libQ.resolve();
-};
-
-ControllerVinyltron.prototype._validRotationSlotSeconds = function(value) {
-    value = parseInt(value, 10);
-    return isNaN(value) ? 60 : Math.max(5, value);
-};
-
-ControllerVinyltron.prototype.saveRotation = function(data) {
-    var self = this;
-    data = data || {};
-    var fields = {};
-    ['photos', 'screensavers', 'weather', 'album_art'].forEach(function(name) {
-        var key = 'rotation_' + name;
-        var value = data[key];
-        if (value && value.value !== undefined) value = value.value;
-        fields[key] = value === true || value === 'true';
+    [change.fields, change.remember].forEach(function(values) {
+        Object.keys(values).forEach(function(key) { self.config.set(key, values[key]); });
     });
-    var seconds = data.rotation_slot_seconds;
-    if (seconds && seconds.value !== undefined) seconds = seconds.value;
-    fields.rotation_slot_seconds = self._validRotationSlotSeconds(seconds);
-    var order = data.rotation_order;
-    if (order && order.value !== undefined) order = order.value;
-    fields.rotation_order = order === 'sequential' ? 'sequential' : 'shuffle';
-    Object.keys(fields).forEach(function(key) { self.config.set(key, fields[key]); });
-    self._patchConfigToml(fields);
-    self._service('reload', 'mixed rotation settings save');
-    return libQ.resolve();
+    if (id === 'section_idle') self._savePhotoManagerPort(settings.plain(data.photo_manager_port));
+    self.logger.info('Vinyltron: saved ' + id + ': ' + JSON.stringify(change.fields));
+
+    return self._service(restart ? 'restart' : 'reload', id + ' save', true).then(function() {
+        if (change.problems.length) toast('warning', 'Please check: ' + change.problems.join(', ') + '. The rest was saved.');
+        else toast('success', section.label + ': saved');
+    }, function() {
+        toast('error', 'Saved, but the display did not respond. Restart the plugin.');
+    });
+};
+
+ControllerVinyltron.prototype._savePhotoManagerPort = function(value) {
+    if (value === undefined) return;
+    var port = this._validPhotoManagerPort(value);
+    if (port === this._photoManagerPort()) return;
+    this.config.set('photo_manager_port', port);
+    this.logger.info('Vinyltron: restarting photo manager on port ' + port);
+    this._stopPhotoManager();
+    this._startPhotoManager();
 };
 
 // Save screensaver settings — hot via SIGHUP, no restart needed
-ControllerVinyltron.prototype.saveScreensaver = function(data) {
-    var self = this;
-    data = data || {};
-
-    var screensaver_engine_value = data['screensaver_engine'] && data['screensaver_engine']['value'] !== undefined ? data['screensaver_engine']['value'] : data['screensaver_engine'];
-    var screensaver_engine = self._validScreensaverEngine(screensaver_engine_value);
-    var screensaver_palette_value = data['screensaver_palette'] && data['screensaver_palette']['value'] !== undefined ? data['screensaver_palette']['value'] : data['screensaver_palette'];
-    var screensaver_palette = self._validScreensaverPalette(screensaver_palette_value);
-    var screensaver_fps_value = data['screensaver_fps'] && data['screensaver_fps']['value'] !== undefined ? data['screensaver_fps']['value'] : data['screensaver_fps'];
-    var screensaver_fps = self._validScreensaverFps(screensaver_fps_value);
-    var screensaver_reset_seconds_value = data['screensaver_reset_seconds'] && data['screensaver_reset_seconds']['value'] !== undefined ? data['screensaver_reset_seconds']['value'] : data['screensaver_reset_seconds'];
-    var screensaver_reset_seconds = self._validScreensaverResetSeconds(screensaver_reset_seconds_value);
-
-    self.config.set('screensaver_engine', screensaver_engine);
-    self.config.set('screensaver_palette', screensaver_palette);
-    self.config.set('screensaver_fps', screensaver_fps);
-    self.config.set('screensaver_reset_seconds', screensaver_reset_seconds);
-
-    self.logger.info('Vinyltron: saving screensaver settings: ' + JSON.stringify({
-        screensaver_engine: screensaver_engine,
-        screensaver_palette: screensaver_palette,
-        screensaver_fps: screensaver_fps,
-        screensaver_reset_seconds: screensaver_reset_seconds
-    }));
-
-    self._patchConfigToml({
-        screensaver_engine: screensaver_engine,
-        screensaver_palette: screensaver_palette,
-        screensaver_fps: screensaver_fps,
-        screensaver_reset_seconds: screensaver_reset_seconds
-    });
-
-    self._service('reload', 'screensaver settings save');
-
-    return libQ.resolve();
-};
-
 // Save weather settings — hot via SIGHUP, no restart needed
-ControllerVinyltron.prototype.saveWeather = function(data) {
-    var self = this;
-    data = data || {};
-
-    var source_value = data['weather_source'] && data['weather_source']['value'] !== undefined ? data['weather_source']['value'] : data['weather_source'];
-    if (source_value === undefined || source_value === null || source_value === '') source_value = 'open_meteo';
-    var source = self._validWeatherSource(source_value);
-    var location_label_value = data['weather_location_label'] && data['weather_location_label']['value'] !== undefined ? data['weather_location_label']['value'] : data['weather_location_label'];
-    var location_label = (location_label_value === undefined || location_label_value === null) ? '' : location_label_value.toString().trim();
-    var latitude_value = data['weather_latitude'] && data['weather_latitude']['value'] !== undefined ? data['weather_latitude']['value'] : data['weather_latitude'];
-    var latitude = self._validWeatherLatitude(latitude_value);
-    var longitude_value = data['weather_longitude'] && data['weather_longitude']['value'] !== undefined ? data['weather_longitude']['value'] : data['weather_longitude'];
-    var longitude = self._validWeatherLongitude(longitude_value);
-    var units_value = data['weather_units'] && data['weather_units']['value'] !== undefined ? data['weather_units']['value'] : data['weather_units'];
-    var units = self._validWeatherUnits(units_value);
-    var refresh_value = data['weather_refresh_minutes'] && data['weather_refresh_minutes']['value'] !== undefined ? data['weather_refresh_minutes']['value'] : data['weather_refresh_minutes'];
-    var refresh_minutes = self._validWeatherRefreshMinutes(refresh_value);
-    var night_icon_value = data['weather_night_icon'] && data['weather_night_icon']['value'] !== undefined ? data['weather_night_icon']['value'] : data['weather_night_icon'];
-    var night_icon = self._validWeatherNightIcon(night_icon_value);
-    var metric_value = data['weather_secondary_metric'] && data['weather_secondary_metric']['value'] !== undefined ? data['weather_secondary_metric']['value'] : data['weather_secondary_metric'];
-    var metric = self._validWeatherSecondaryMetric(metric_value);
-    var fps_value = data['weather_fps'] && data['weather_fps']['value'] !== undefined ? data['weather_fps']['value'] : data['weather_fps'];
-    var fps = self._validWeatherFps(fps_value);
-    var has_mock_condition = Object.prototype.hasOwnProperty.call(data, 'weather_mock_condition');
-    var has_mock_night = Object.prototype.hasOwnProperty.call(data, 'weather_mock_night');
-    var has_mock_moon_phase = Object.prototype.hasOwnProperty.call(data, 'weather_mock_moon_phase');
-    var condition;
-    var night;
-    var moon_phase;
-    if (has_mock_condition) {
-        var condition_value = data['weather_mock_condition'] && data['weather_mock_condition']['value'] !== undefined ? data['weather_mock_condition']['value'] : data['weather_mock_condition'];
-        condition = self._validWeatherCondition(condition_value);
-    }
-    if (has_mock_night) {
-        night = data['weather_mock_night'] === true || data['weather_mock_night'] === 'true';
-    }
-    if (has_mock_moon_phase) {
-        var moon_phase_value = data['weather_mock_moon_phase'] && data['weather_mock_moon_phase']['value'] !== undefined ? data['weather_mock_moon_phase']['value'] : data['weather_mock_moon_phase'];
-        moon_phase = self._validWeatherMoonPhase(moon_phase_value);
-    }
-
-    self.config.set('weather_source', source);
-    self.config.set('weather_location_label', location_label);
-    self.config.set('weather_latitude', latitude);
-    self.config.set('weather_longitude', longitude);
-    self.config.set('weather_units', units);
-    self.config.set('weather_refresh_minutes', refresh_minutes);
-    self.config.set('weather_night_icon', night_icon);
-    if (has_mock_condition) self.config.set('weather_mock_condition', condition);
-    if (has_mock_night) self.config.set('weather_mock_night', night);
-    if (has_mock_moon_phase) self.config.set('weather_mock_moon_phase', moon_phase);
-    self.config.set('weather_secondary_metric', metric);
-    self.config.set('weather_fps', fps);
-
-    self.logger.info('Vinyltron: saving weather settings: ' + JSON.stringify({
-        weather_source: source,
-        weather_location_label: location_label,
-        weather_latitude: latitude,
-        weather_longitude: longitude,
-        weather_units: units,
-        weather_refresh_minutes: refresh_minutes,
-        weather_night_icon: night_icon,
-        weather_secondary_metric: metric,
-        weather_fps: fps
-    }));
-
-    var fields = {
-        weather_source: source,
-        weather_location_label: location_label,
-        weather_latitude: latitude,
-        weather_longitude: longitude,
-        weather_units: units,
-        weather_refresh_minutes: refresh_minutes,
-        weather_night_icon: night_icon,
-        weather_secondary_metric: metric,
-        weather_fps: fps
-    };
-    if (has_mock_condition) fields.weather_mock_condition = condition;
-    if (has_mock_night) fields.weather_mock_night = night;
-    if (has_mock_moon_phase) fields.weather_mock_moon_phase = moon_phase;
-
-    self._patchConfigToml(fields);
-
-    self._service('reload', 'weather settings save');
-
-    return libQ.resolve();
-};
-
 // Save display settings — hot via SIGHUP, no restart needed
-ControllerVinyltron.prototype.saveDisplay = function(data) {
-    var self = this;
-    data = data || {};
-
-    var brightness_value = data['brightness'] && data['brightness']['value'] !== undefined ? data['brightness']['value'] : data['brightness'];
-    var brightness   = parseInt(brightness_value);
-    if (isNaN(brightness)) brightness = 80;
-    var gamma        = data['gamma'] && data['gamma']['value'] !== undefined ? data['gamma']['value'] : data['gamma'];
-    if (gamma === undefined || gamma === null) gamma = '2.2';
-    var volumio_artwork_enabled = data['volumio_artwork_enabled'] !== false && data['volumio_artwork_enabled'] !== 'false';
-    var progress_bar_height_value = data['progress_bar_height'] && data['progress_bar_height']['value'] !== undefined ? data['progress_bar_height']['value'] : data['progress_bar_height'];
-    var progress_bar_height = progress_bar_height_value !== undefined ? parseInt(progress_bar_height_value) : 0;
-    var progress_bar_foreground = data['progress_bar_foreground'] && data['progress_bar_foreground']['value'] !== undefined ? data['progress_bar_foreground']['value'] : (data['progress_bar_foreground'] || '255,255,255');
-    var progress_bar_background = data['progress_bar_background'] && data['progress_bar_background']['value'] !== undefined ? data['progress_bar_background']['value'] : (data['progress_bar_background'] !== undefined ? data['progress_bar_background'] : '');
-    var format_badge = data['format_badge'] === true || data['format_badge'] === 'true';
-    var format_font = data['format_font'] ? data['format_font']['value'] : 'tom_thumb';
-    var badge_duration_value = data['badge_duration'] && data['badge_duration']['value'] !== undefined ? data['badge_duration']['value'] : data['badge_duration'];
-    var badge_duration = badge_duration_value !== undefined ? parseInt(badge_duration_value) : 10;
-    var album_art_duration_value = data['album_art_duration'] && data['album_art_duration']['value'] !== undefined ? data['album_art_duration']['value'] : data['album_art_duration'];
-    var album_art_duration = self._validAlbumArtDuration(album_art_duration_value);
-    var startup_delay_seconds_value = data['startup_delay_seconds'] && data['startup_delay_seconds']['value'] !== undefined ? data['startup_delay_seconds']['value'] : data['startup_delay_seconds'];
-    var startup_delay_seconds = self._validStartupDelaySeconds(startup_delay_seconds_value);
-    if (isNaN(progress_bar_height)) progress_bar_height = 0;
-    progress_bar_height = Math.max(0, Math.min(64, progress_bar_height));
-    var progress_bar = progress_bar_height > 0;
-    if (isNaN(badge_duration)) badge_duration = 10;
-
-    self.config.set('brightness', brightness);
-    self.config.set('gamma', gamma);
-    self.config.set('volumio_artwork_enabled', volumio_artwork_enabled);
-    self.config.set('progress_bar', progress_bar);
-    self.config.set('progress_bar_height', progress_bar_height);
-    self.config.set('progress_bar_foreground', progress_bar_foreground);
-    self.config.set('progress_bar_background', progress_bar_background);
-    self.config.set('format_badge', format_badge);
-    self.config.set('format_font', format_font);
-    self.config.set('badge_duration', badge_duration);
-    self.config.set('album_art_duration', album_art_duration);
-    self.config.set('startup_delay_seconds', startup_delay_seconds);
-
-    self.logger.info('Vinyltron: saving display settings: ' + JSON.stringify({
-        brightness: brightness,
-        gamma: gamma,
-        volumio_artwork_enabled: volumio_artwork_enabled,
-        progress_bar: progress_bar,
-        progress_bar_height: progress_bar_height,
-        progress_bar_foreground: progress_bar_foreground,
-        progress_bar_background: progress_bar_background,
-        format_badge: format_badge,
-        format_font: format_font,
-        badge_duration: badge_duration,
-        album_art_duration: album_art_duration,
-        startup_delay_seconds: startup_delay_seconds
-    }));
-
-    self._patchConfigToml({brightness: brightness, gamma: gamma,
-                           volumio_artwork_enabled: volumio_artwork_enabled,
-                           progress_bar: progress_bar,
-                           progress_bar_height: progress_bar_height,
-                           progress_bar_foreground: progress_bar_foreground,
-                           progress_bar_background: progress_bar_background,
-                           format_badge: format_badge,
-                           format_font: format_font,
-                           badge_duration: badge_duration,
-                           album_art_duration: album_art_duration,
-                           startup_delay_seconds: startup_delay_seconds});
-
-    self._service('reload', 'display settings save');
-
-    return libQ.resolve();
-};
-
 // Scrolling info settings, each brought into range; read(key) gives the raw value
-ControllerVinyltron.prototype._scrollSettings = function(read) {
-    var plain = function(key) {
-        var value = read(key);
-        return value && value.value !== undefined ? value.value : value;
-    };
-    var choice = function(key, allowed, fallback) {
-        var value = plain(key);
-        return allowed.indexOf(value) === -1 ? fallback : value;
-    };
-    var number = function(key, fallback, highest) {
-        var value = parseInt(plain(key), 10);
-        return isNaN(value) ? fallback : Math.max(0, Math.min(highest, value));
-    };
-    var after = plain('scroll_after_art');
-    var color = plain('scroll_color');
-    return {
-        scroll_info: choice('scroll_info', ['off', 'webradio', 'radio', 'all'], 'off'),
-        scroll_after_art: after === true || after === 'true',
-        // any R,G,B set by hand in config.toml is kept
-        scroll_color: /^\d{1,3}(,\s*\d{1,3}){2}$/.test(color) ? color : '255,255,255',
-        scroll_offset: number('scroll_offset', 2, 56),
-        scroll_pause_seconds: number('scroll_pause_seconds', 20, 3600),
-        scroll_speed: choice('scroll_speed', ['slow', 'medium', 'fast'], 'medium')
-    };
-};
-
 // Save scrolling info settings — hot via SIGHUP, no restart needed
-ControllerVinyltron.prototype.saveScroll = function(data) {
-    var self = this;
-    data = data || {};
-    var settings = self._scrollSettings(function(key) { return data[key]; });
-
-    Object.keys(settings).forEach(function(key) { self.config.set(key, settings[key]); });
-    self.logger.info('Vinyltron: saving scrolling info settings: ' + JSON.stringify(settings));
-    self._patchConfigToml(settings);
-    self._service('reload', 'scrolling info settings save');
-
-    return libQ.resolve();
-};
-
 // Clock and temperature settings on the page; the rest of [ambient] is only in config.toml
-ControllerVinyltron.prototype._ambientSettings = function(read) {
-    var choice = function(key, allowed) {
-        var value = read(key);
-        value = String(value && value.value !== undefined ? value.value : value);
-        return allowed.indexOf(value) === -1 ? allowed[0] : value;
-    };
-    return {
-        ambient_show: choice('ambient_show', ['off', 'clock', 'temperature', 'both']),
-        ambient_style: choice('ambient_style', ['glass', 'etched', 'outline']),
-        ambient_place: choice('ambient_place', ['bottom_right', 'bottom_left', 'top_right', 'top_left']),
-        ambient_clock_hours: parseInt(choice('ambient_clock_hours', ['12', '24']), 10)
-    };
-};
-
 // Save clock and temperature settings — hot via SIGHUP, no restart needed
-ControllerVinyltron.prototype.saveAmbient = function(data) {
-    var self = this;
-    data = data || {};
-    var settings = self._ambientSettings(function(key) { return data[key]; });
-
-    Object.keys(settings).forEach(function(key) { self.config.set(key, settings[key]); });
-    self.logger.info('Vinyltron: saving clock and temperature settings: ' + JSON.stringify(settings));
-    self._patchConfigToml(settings);
-    self._service('reload', 'clock and temperature settings save');
-
-    return libQ.resolve();
-};
-
 // Save hardware settings — requires service restart (rotation changes matrix geometry)
-ControllerVinyltron.prototype.saveHardware = function(data) {
-    var self = this;
-    data = data || {};
-
-    var rotation = data['rotation'] && data['rotation']['value'] !== undefined ? data['rotation']['value'] : data['rotation'];
-    if (rotation === undefined || rotation === null) rotation = '270';
-    var hardware_mapping = data['hardware_mapping'] ? data['hardware_mapping']['value'] : 'adafruit-hat-pwm';
-    var limit_refresh_rate_hz_value = data['limit_refresh_rate_hz'] && data['limit_refresh_rate_hz']['value'] !== undefined ? data['limit_refresh_rate_hz']['value'] : data['limit_refresh_rate_hz'];
-    var limit_refresh_rate_hz = limit_refresh_rate_hz_value !== undefined ? parseInt(limit_refresh_rate_hz_value) : 0;
-    hardware_mapping = self._validHardwareMapping(hardware_mapping);
-    limit_refresh_rate_hz = self._validRefreshLimit(limit_refresh_rate_hz);
-    var disable_hardware_pulsing = hardware_mapping === 'regular';
-
-    self.config.set('rotation', rotation);
-    self.config.set('hardware_mapping', hardware_mapping);
-    self.config.set('limit_refresh_rate_hz', limit_refresh_rate_hz);
-    self.logger.info('Vinyltron: saving hardware settings: ' + JSON.stringify({
-        rotation: rotation,
-        hardware_mapping: hardware_mapping,
-        disable_hardware_pulsing: disable_hardware_pulsing,
-        limit_refresh_rate_hz: limit_refresh_rate_hz
-    }));
-    self._patchConfigToml({
-        rotation: rotation,
-        hardware_mapping: hardware_mapping,
-        disable_hardware_pulsing: disable_hardware_pulsing,
-        limit_refresh_rate_hz: limit_refresh_rate_hz
-    });
-
-    self._service('restart', 'hardware settings save');
-
-    return libQ.resolve();
-};
-
 // Toggle display on/off — hot via SIGHUP, no restart needed
-ControllerVinyltron.prototype.toggleDisplay = function(data) {
-    var self = this;
-    data = data || {};
-
-    var display_on = data['display_on'] === true || data['display_on'] === 'true';
-    var schedule_enabled = data['schedule_enabled'] === true || data['schedule_enabled'] === 'true';
-    var schedule_on_time = self._validTimeOfDay(data['schedule_on_time'] && data['schedule_on_time']['value'] !== undefined ? data['schedule_on_time']['value'] : data['schedule_on_time'], '08:00');
-    var schedule_off_time = self._validTimeOfDay(data['schedule_off_time'] && data['schedule_off_time']['value'] !== undefined ? data['schedule_off_time']['value'] : data['schedule_off_time'], '23:00');
-    self.config.set('display_on', display_on);
-    self.config.set('schedule_enabled', schedule_enabled);
-    self.config.set('schedule_on_time', schedule_on_time);
-    self.config.set('schedule_off_time', schedule_off_time);
-    self.logger.info('Vinyltron: saving power setting: ' + JSON.stringify({
-        display_on: display_on,
-        schedule_enabled: schedule_enabled,
-        schedule_on_time: schedule_on_time,
-        schedule_off_time: schedule_off_time
-    }));
-    self._patchConfigToml({
-        display_on: display_on,
-        schedule_enabled: schedule_enabled,
-        schedule_on_time: schedule_on_time,
-        schedule_off_time: schedule_off_time
-    });
-
-    self._service('reload', 'power setting save');
-
-    return libQ.resolve();
-};
-
 ControllerVinyltron.prototype._startPhotoManager = function() {
     var self = this;
     if (self.photoServer) return;
@@ -1039,7 +569,7 @@ ControllerVinyltron.prototype._addToPhotoBook = function(body, res, finished) {
 ControllerVinyltron.prototype._placesFolder = function() {
     try {
         var content = fs.readFileSync(CONFIG_TOML, 'utf8');
-        var raw = this._tomlValue(content, 'globe', 'data_dir');
+        var raw = settings.tomlValue(content, 'globe', 'data_dir');
         var match = raw && /^\s*["']([^"']+)["']/.exec(raw);
         if (match) return match[1];
     } catch (e) {
@@ -1077,7 +607,7 @@ ControllerVinyltron.prototype._uploadLimits = function() {
     var limits = {};
     Object.keys(UPLOAD_LIMITS).forEach(function(key) {
         var rule = UPLOAD_LIMITS[key];
-        var value = parseFloat(ControllerVinyltron.prototype._tomlValue(content, 'photo_manager', key));
+        var value = parseFloat(settings.tomlValue(content, 'photo_manager', key));
         if (key === 'max_waiting') value = Math.floor(value);
         limits[key] = isNaN(value) ? rule.fallback : Math.min(rule.high, Math.max(rule.low, value));
     });
@@ -1395,143 +925,6 @@ ControllerVinyltron.prototype._validPhotoManagerPort = function(value) {
 };
 
 // Patch specific keys in config.toml without touching unmanaged values
-ControllerVinyltron.prototype._patchConfigToml = function(fields) {
-    var self = this;
-    try {
-        var content = fs.readFileSync(CONFIG_TOML, 'utf8');
-
-        if (fields.brightness !== undefined) content = this._patchTomlInSection(content, 'display', 'brightness', fields.brightness);
-        ['photos', 'screensavers', 'weather', 'album_art', 'slot_seconds', 'order'].forEach(function(name) {
-            var value = fields['rotation_' + name];
-            if (value !== undefined) content = self._patchTomlInSection(content, 'rotation', name, name === 'order' ? self._tomlString(value) : value);
-        });
-        if (fields.gamma !== undefined) content = this._patchTomlInSection(content, 'display', 'gamma', fields.gamma);
-        if (fields.volumio_artwork_enabled !== undefined) content = this._patchTomlInSection(content, 'volumio', 'artwork_enabled', fields.volumio_artwork_enabled, 'port');
-        if (fields.rotation !== undefined) content = this._patchTomlInSection(content, 'display', 'rotation', parseInt(fields.rotation));
-        if (fields.hardware_mapping !== undefined) content = this._patchTomlInSection(content, 'display', 'hardware_mapping', this._tomlString(fields.hardware_mapping), 'display_on');
-        if (fields.disable_hardware_pulsing !== undefined) content = this._patchTomlInSection(content, 'display', 'disable_hardware_pulsing', fields.disable_hardware_pulsing, 'hardware_mapping');
-        if (fields.limit_refresh_rate_hz !== undefined) content = this._patchTomlInSection(content, 'display', 'limit_refresh_rate_hz', fields.limit_refresh_rate_hz, 'slowdown_gpio');
-        if (fields.startup_delay_seconds !== undefined) content = this._patchTomlInSection(content, 'display', 'startup_delay_seconds', fields.startup_delay_seconds, 'limit_refresh_rate_hz');
-        if (fields.display_on !== undefined) content = this._patchTomlInSection(content, 'display', 'display_on', fields.display_on);
-        if (fields.fallback_image_folder !== undefined) content = this._patchTomlInSection(content, 'fallback', 'image_folder', this._tomlString(fields.fallback_image_folder), 'image');
-        if (fields.fallback_mode !== undefined) content = this._patchTomlInSection(content, 'fallback', 'mode', this._tomlString(fields.fallback_mode), 'image_folder');
-        if (fields.fallback_selected_image !== undefined) content = this._patchTomlInSection(content, 'fallback', 'selected_image', this._tomlString(fields.fallback_selected_image), 'mode');
-        if (fields.fallback_rotate_seconds !== undefined) content = this._patchTomlInSection(content, 'fallback', 'rotate_seconds', fields.fallback_rotate_seconds, 'selected_image');
-        if (fields.screensaver_engine !== undefined) content = this._patchTomlInSection(content, 'screensaver', 'engine', this._tomlString(fields.screensaver_engine));
-        if (fields.screensaver_palette !== undefined) content = this._patchTomlInSection(content, 'screensaver', 'palette', this._tomlString(fields.screensaver_palette), 'engine');
-        if (fields.screensaver_fps !== undefined) content = this._patchTomlInSection(content, 'screensaver', 'fps', fields.screensaver_fps, 'palette');
-        if (fields.screensaver_reset_seconds !== undefined) content = this._patchTomlInSection(content, 'screensaver', 'reset_seconds', fields.screensaver_reset_seconds, 'fps');
-        if (fields.weather_source !== undefined) content = this._patchTomlInSection(content, 'weather', 'source', this._tomlString(fields.weather_source));
-        if (fields.weather_latitude !== undefined) content = this._patchTomlInSection(content, 'weather', 'latitude', fields.weather_latitude, 'source');
-        if (fields.weather_longitude !== undefined) content = this._patchTomlInSection(content, 'weather', 'longitude', fields.weather_longitude, 'latitude');
-        if (fields.weather_location_label !== undefined) content = this._patchTomlInSection(content, 'weather', 'location_label', this._tomlString(fields.weather_location_label), 'longitude');
-        if (fields.weather_units !== undefined) content = this._patchTomlInSection(content, 'weather', 'units', this._tomlString(fields.weather_units), 'location_label');
-        if (fields.weather_refresh_minutes !== undefined) content = this._patchTomlInSection(content, 'weather', 'refresh_minutes', fields.weather_refresh_minutes, 'units');
-        if (fields.weather_night_icon !== undefined) content = this._patchTomlInSection(content, 'weather', 'night_icon', this._tomlString(fields.weather_night_icon), 'refresh_minutes');
-        if (fields.weather_fps !== undefined) content = this._patchTomlInSection(content, 'weather', 'fps', fields.weather_fps, 'secondary_metric');
-        if (fields.weather_mock_condition !== undefined) content = this._patchTomlInSection(content, 'weather', 'mock_condition', this._tomlString(fields.weather_mock_condition), 'fps');
-        if (fields.weather_mock_night !== undefined) content = this._patchTomlInSection(content, 'weather', 'mock_night', fields.weather_mock_night, 'mock_condition');
-        if (fields.weather_mock_moon_phase !== undefined) content = this._patchTomlInSection(content, 'weather', 'mock_moon_phase', fields.weather_mock_moon_phase, 'mock_night');
-        if (fields.weather_secondary_metric !== undefined) content = this._patchTomlInSection(content, 'weather', 'secondary_metric', this._tomlString(fields.weather_secondary_metric), 'mock_moon_phase');
-        if (fields.progress_bar !== undefined) content = this._patchTomlInSection(content, 'overlays', 'progress_bar', fields.progress_bar);
-        if (fields.progress_bar_height !== undefined) content = this._patchTomlInSection(content, 'overlays', 'progress_bar_height', fields.progress_bar_height, 'progress_bar');
-        if (fields.progress_bar_foreground !== undefined) content = this._patchTomlInSection(content, 'overlays', 'progress_bar_foreground', this._tomlRgb(fields.progress_bar_foreground), 'progress_bar_height');
-        if (fields.progress_bar_background !== undefined) content = this._patchTomlInSection(content, 'overlays', 'progress_bar_background', this._tomlRgb(fields.progress_bar_background), 'progress_bar_foreground');
-        if (fields.format_badge !== undefined) content = this._patchTomlInSection(content, 'overlays', 'format_badge', fields.format_badge, 'progress_bar_background');
-        if (fields.format_font !== undefined) content = this._patchTomlInSection(content, 'overlays', 'format_font', this._tomlString(fields.format_font), 'format_badge');
-        if (fields.badge_duration !== undefined) content = this._patchTomlInSection(content, 'overlays', 'badge_duration', fields.badge_duration, 'format_font');
-        if (fields.album_art_duration !== undefined) content = this._patchTomlInSection(content, 'overlays', 'album_art_duration', fields.album_art_duration, 'badge_duration');
-        if (fields.scroll_info !== undefined) content = this._patchTomlInSection(content, 'overlays', 'scroll_info', this._tomlString(fields.scroll_info), 'album_art_duration');
-        if (fields.scroll_after_art !== undefined) content = this._patchTomlInSection(content, 'overlays', 'scroll_after_art', fields.scroll_after_art, 'scroll_info');
-        if (fields.scroll_color !== undefined) content = this._patchTomlInSection(content, 'overlays', 'scroll_color', this._tomlRgb(fields.scroll_color), 'scroll_after_art');
-        if (fields.scroll_offset !== undefined) content = this._patchTomlInSection(content, 'overlays', 'scroll_offset', fields.scroll_offset, 'scroll_color');
-        if (fields.scroll_pause_seconds !== undefined) content = this._patchTomlInSection(content, 'overlays', 'scroll_pause_seconds', fields.scroll_pause_seconds, 'scroll_offset');
-        if (fields.scroll_speed !== undefined) content = this._patchTomlInSection(content, 'overlays', 'scroll_speed', this._tomlString(fields.scroll_speed), 'scroll_pause_seconds');
-        ['show', 'style', 'place', 'clock_hours'].forEach(function(name) {
-            var value = fields['ambient_' + name];
-            if (value !== undefined) content = self._patchTomlInSection(content, 'ambient', name, name === 'clock_hours' ? value : self._tomlString(value));
-        });
-        if (fields.schedule_enabled !== undefined) content = this._patchTomlInSection(content, 'schedule', 'enabled', fields.schedule_enabled);
-        if (fields.schedule_on_time !== undefined) content = this._patchTomlInSection(content, 'schedule', 'on_time', this._tomlString(fields.schedule_on_time), 'enabled');
-        if (fields.schedule_off_time !== undefined) content = this._patchTomlInSection(content, 'schedule', 'off_time', this._tomlString(fields.schedule_off_time), 'on_time');
-
-        fs.writeFileSync(CONFIG_TOML, content, 'utf8');
-        self.logger.info('Vinyltron: updated config.toml fields: ' + Object.keys(fields).join(', '));
-    } catch (e) {
-        self.logger.error('Vinyltron: failed to update config.toml: ' + e);
-    }
-};
-
-ControllerVinyltron.prototype._patchTomlInSection = function(content, section, key, value, afterKey) {
-    var line = key + ' = ' + value;
-    var sectionRe = new RegExp('^\\[' + section + '\\]\\s*$', 'm');
-    var sectionMatch = sectionRe.exec(content);
-    if (!sectionMatch) {
-        return content + '\n\n[' + section + ']\n' + line + '\n';
-    }
-
-    var sectionStart = sectionMatch.index;
-    var bodyStart = sectionStart + sectionMatch[0].length;
-    var nextSection = content.slice(bodyStart).search(/\n\[[^\]]+\]\s*/);
-    var sectionEnd = nextSection === -1 ? content.length : bodyStart + nextSection;
-    var before = content.slice(0, bodyStart);
-    var body = content.slice(bodyStart, sectionEnd);
-    var after = content.slice(sectionEnd);
-    var keyRe = new RegExp('^(\\s*)' + key + '\\s*=.*$', 'm');
-
-    if (keyRe.test(body)) {
-        body = body.replace(keyRe, function(match, indent) { return indent + line; });
-    } else if (afterKey) {
-        var afterKeyRe = new RegExp('^(\\s*)' + afterKey + '\\s*=.*$', 'm');
-        if (afterKeyRe.test(body)) {
-            body = body.replace(afterKeyRe, function(afterLine) {
-                return afterLine + '\n' + line;
-            });
-        } else {
-            body += '\n' + line;
-        }
-    } else {
-        body += '\n' + line;
-    }
-
-    return before + body + after;
-};
-
-ControllerVinyltron.prototype._tomlValue = function(content, section, key) {
-    var sectionRe = new RegExp('^\\[' + section + '\\]\\s*$', 'm');
-    var sectionMatch = sectionRe.exec(content);
-    if (!sectionMatch) return null;
-
-    var bodyStart = sectionMatch.index + sectionMatch[0].length;
-    var nextSection = content.slice(bodyStart).search(/\n\[[^\]]+\]\s*/);
-    var sectionEnd = nextSection === -1 ? content.length : bodyStart + nextSection;
-    var body = content.slice(bodyStart, sectionEnd);
-    var keyRe = new RegExp('^\\s*' + key + '\\s*=\\s*(.*?)\\s*(?:#.*)?$', 'm');
-    var keyMatch = keyRe.exec(body);
-    return keyMatch ? keyMatch[1].trim() : null;
-};
-
-ControllerVinyltron.prototype._coerceTomlValue = function(value, type) {
-    if (type === 'boolean') return value === 'true';
-    if (type === 'number') {
-        var number = parseFloat(value);
-        return isNaN(number) ? 0 : number;
-    }
-    if (type === 'rgb') {
-        if (value === '[]') return '';
-        var rgb = /^\[(.*)\]$/.exec(value);
-        if (!rgb) return '';
-        return rgb[1].split(',').map(function(part) {
-            return parseInt(part.trim());
-        }).filter(function(part) {
-            return !isNaN(part);
-        }).slice(0, 3).join(',');
-    }
-    var stringMatch = /^"(.*)"$/.exec(value);
-    if (stringMatch) return stringMatch[1].replace(/\\"/g, '"').replace(/\\\\/g, '\\');
-    return value;
-};
-
 ControllerVinyltron.prototype._idleImageOptions = function(folder) {
     var options = [];
     try {
@@ -1555,264 +948,4 @@ ControllerVinyltron.prototype._idleImageOptions = function(folder) {
 ControllerVinyltron.prototype._sanitizeFilename = function(value) {
     if (!value) return '';
     return path.basename(value.toString());
-};
-
-ControllerVinyltron.prototype._validFallbackMode = function(value) {
-    if (value === 'mixed') return value;
-    if (value === 'screensaver_brians_brain') return 'screensaver';
-    if (value === 'selected' || value === 'random_folder' || value === 'screensaver' || value === 'weather') return value;
-    return 'single';
-};
-
-ControllerVinyltron.prototype._validFallbackRotateSeconds = function(value) {
-    value = parseInt(value);
-    if (isNaN(value) || value < 0) return 0;
-    return value;
-};
-
-ControllerVinyltron.prototype._validAlbumArtDuration = function(value) {
-    value = parseInt(value);
-    if (isNaN(value) || value < 0) return 0;
-    return value;
-};
-
-ControllerVinyltron.prototype._validScreensaverEngine = function(value) {
-    if (value === 'radar_garden') return value;
-    if (value === 'globe') return value;
-    if (value === 'rain_on_glass') return value;
-    if (value === 'gravity_ballet') return value;
-    if (value === 'random') return value;
-    if (value === 'brians_brain' || value === 'langtons_ant' || value === 'chaos_game' || value === 'gray_scott' || value === 'lissajous') return value;
-    return 'brians_brain';
-};
-
-ControllerVinyltron.prototype._validScreensaverPalette = function(value) {
-    if (value === 'random') return value;
-    if (value === 'green_magenta' || value === 'blue_red' || value === 'white_violet') return value;
-    return 'cyan_amber';
-};
-
-ControllerVinyltron.prototype._validScreensaverFps = function(value) {
-    value = parseInt(value);
-    if (isNaN(value)) return 6;
-    return Math.max(2, Math.min(24, value));
-};
-
-ControllerVinyltron.prototype._validScreensaverResetSeconds = function(value) {
-    value = parseInt(value);
-    if (isNaN(value) || value < 0) return 0;
-    return value;
-};
-
-ControllerVinyltron.prototype._validWeatherSource = function(value) {
-    if (value === 'open_meteo') return value;
-    return 'mock';
-};
-
-ControllerVinyltron.prototype._validWeatherLatitude = function(value) {
-    value = parseFloat(value);
-    if (isNaN(value)) return 0;
-    return Math.max(-90, Math.min(90, value));
-};
-
-ControllerVinyltron.prototype._validWeatherLongitude = function(value) {
-    value = parseFloat(value);
-    if (isNaN(value)) return 0;
-    return Math.max(-180, Math.min(180, value));
-};
-
-ControllerVinyltron.prototype._validWeatherUnits = function(value) {
-    if (value === 'metric') return value;
-    return 'imperial';
-};
-
-ControllerVinyltron.prototype._validWeatherRefreshMinutes = function(value) {
-    value = parseInt(value);
-    if (isNaN(value)) return 10;
-    return Math.max(5, Math.min(60, value));
-};
-
-ControllerVinyltron.prototype._validWeatherNightIcon = function(value) {
-    if (value === 'weather') return value;
-    return 'moon';
-};
-
-ControllerVinyltron.prototype._validWeatherCondition = function(value) {
-    if (value === 'clear' || value === 'partly_cloudy' || value === 'cloudy' || value === 'rain' || value === 'storm' || value === 'snow' || value === 'fog') return value;
-    return 'partly_cloudy';
-};
-
-ControllerVinyltron.prototype._validWeatherSecondaryMetric = function(value) {
-    if (value === 'aqi' || value === 'wind') return value;
-    return 'humidity';
-};
-
-ControllerVinyltron.prototype._validWeatherFps = function(value) {
-    value = parseInt(value);
-    if (isNaN(value)) return 1;
-    return Math.max(1, Math.min(10, value));
-};
-
-ControllerVinyltron.prototype._validWeatherMoonPhase = function(value) {
-    value = parseFloat(value);
-    if (isNaN(value)) return 0.55;
-    return Math.max(0, Math.min(1, value));
-};
-
-ControllerVinyltron.prototype._validStartupDelaySeconds = function(value) {
-    value = parseInt(value);
-    if (isNaN(value) || value < 0) return 5;
-    return value;
-};
-
-ControllerVinyltron.prototype._validHardwareMapping = function(value) {
-    if (value === 'adafruit-hat-pwm' || value === 'adafruit-hat' || value === 'regular') return value;
-    return 'adafruit-hat-pwm';
-};
-
-ControllerVinyltron.prototype._validRefreshLimit = function(value) {
-    value = parseInt(value);
-    if (isNaN(value) || value < 0) return 0;
-    return value;
-};
-
-ControllerVinyltron.prototype._validTimeOfDay = function(value, fallback) {
-    var text = (value === undefined || value === null) ? '' : value.toString().trim();
-    var match = /^(\d{1,2}):(\d{2})$/.exec(text);
-    if (!match) return fallback;
-    var hour = parseInt(match[1]);
-    var minute = parseInt(match[2]);
-    if (isNaN(hour) || isNaN(minute) || hour < 0 || hour > 23 || minute < 0 || minute > 59) return fallback;
-    return (hour < 10 ? '0' : '') + hour + ':' + (minute < 10 ? '0' : '') + minute;
-};
-
-ControllerVinyltron.prototype._labelForFallbackMode = function(value) {
-    var labels = {
-        'mixed': 'Mixed Rotation',
-        'single': 'Built-in Idle Image',
-        'selected': 'Selected Folder Image',
-        'random_folder': 'Random Folder Image',
-        'screensaver': 'Screensaver',
-        'weather': 'Current Weather'
-    };
-    return labels[value] || labels['single'];
-};
-
-ControllerVinyltron.prototype._labelForScreensaverEngine = function(value) {
-    var labels = {
-        'gravity_ballet': 'Gravity Ballet',
-        'rain_on_glass': 'Rain on Glass',
-        'radar_garden': 'Radar Garden',
-        'globe': 'Globe',
-        'random': 'Random',
-        'brians_brain': 'Brian\'s Brain',
-        'langtons_ant': 'Langton\'s Ant',
-        'chaos_game': 'Chaos Game',
-        'gray_scott': 'Reaction-Diffusion',
-        'lissajous': 'Lissajous'
-    };
-    return labels[value] || labels['brians_brain'];
-};
-
-ControllerVinyltron.prototype._labelForScreensaverPalette = function(value) {
-    var labels = {
-        'random': 'Random',
-        'cyan_amber': 'Cyan / Amber',
-        'green_magenta': 'Green / Magenta',
-        'blue_red': 'Blue / Red',
-        'white_violet': 'White / Violet'
-    };
-    return labels[value] || labels['cyan_amber'];
-};
-
-ControllerVinyltron.prototype._labelForScreensaverFps = function(value) {
-    if (value <= 4) return 'Slow';
-    if (value >= 10) return 'Fast';
-    return 'Medium';
-};
-
-ControllerVinyltron.prototype._labelForWeatherSource = function(value) {
-    var labels = {
-        'mock': 'Mock',
-        'open_meteo': 'Open-Meteo'
-    };
-    return labels[value] || labels['mock'];
-};
-
-ControllerVinyltron.prototype._labelForWeatherUnits = function(value) {
-    return value === 'metric' ? 'Metric' : 'Imperial';
-};
-
-ControllerVinyltron.prototype._labelForWeatherNightIcon = function(value) {
-    return value === 'weather' ? 'Weather Icon' : 'Moon Phase';
-};
-
-ControllerVinyltron.prototype._labelForWeatherCondition = function(value) {
-    var labels = {
-        'clear': 'Clear',
-        'partly_cloudy': 'Partly Cloudy',
-        'cloudy': 'Cloudy',
-        'rain': 'Rain',
-        'storm': 'Storm',
-        'snow': 'Snow',
-        'fog': 'Fog'
-    };
-    return labels[value] || labels['partly_cloudy'];
-};
-
-ControllerVinyltron.prototype._labelForWeatherSecondaryMetric = function(value) {
-    var labels = {
-        'humidity': 'Humidity',
-        'aqi': 'AQI',
-        'wind': 'Wind'
-    };
-    return labels[value] || labels['humidity'];
-};
-
-ControllerVinyltron.prototype._labelForWeatherFps = function(value) {
-    if (value <= 1) return 'Slow';
-    if (value >= 4) return 'Fast';
-    return 'Medium';
-};
-
-ControllerVinyltron.prototype._labelForIdleImage = function(value, options) {
-    for (var i = 0; i < options.length; i++) {
-        if (options[i].value === value) return options[i].label;
-    }
-    return value || 'No image found';
-};
-
-ControllerVinyltron.prototype._tomlRgb = function(value) {
-    if (value === undefined || value === null || value === '') return '[]';
-    var parts = value.split(',').map(function(part) {
-        var n = parseInt(part.trim());
-        if (isNaN(n)) n = 0;
-        return Math.max(0, Math.min(255, n));
-    });
-    while (parts.length < 3) parts.push(0);
-    return '[' + parts.slice(0, 3).join(', ') + ']';
-};
-
-ControllerVinyltron.prototype._tomlString = function(value) {
-    var text = (value === undefined || value === null) ? '' : value.toString();
-    return '"' + text.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
-};
-
-
-ControllerVinyltron.prototype._labelForFormatFont = function(value) {
-    var labels = {
-        'tom_thumb': 'Tom Thumb',
-        'tiny5': 'Tiny5',
-        'spleen': 'Spleen 5x8'
-    };
-    return labels[value] || value;
-};
-
-ControllerVinyltron.prototype._labelForHardwareMapping = function(value) {
-    var labels = {
-        'adafruit-hat-pwm': 'Bonnet PWM',
-        'adafruit-hat': 'Bonnet',
-        'regular': 'Direct GPIO'
-    };
-    return labels[value] || labels['adafruit-hat-pwm'];
 };

@@ -176,6 +176,8 @@ library:
 - Manages graceful shutdown (SIGTERM/SIGINT) and hot config reload (SIGHUP)
 
 **Volumio plugin** — Settings bridge
+- `plugin/settings.js` holds one table of settings: their place in `config.toml` and accepted values. `config.toml` is
+  read again whenever the page opens or saves
 - Native Volumio plugin writes v-conf settings and patches
   `/data/configuration/user_interface/vinyltron/config.toml`
 - The plugin package bundles the Python daemon under
@@ -374,7 +376,7 @@ Pillow if available, otherwise ImageMagick `magick`, otherwise macOS `sips`.
 The plugin also serves a phone-friendly photo manager. The default URL is
 `http://volumio.local:3018/photos`, and the port is stored in Volumio plugin config as
 `photo_manager_port` rather than in daemon `config.toml`. Users can change it from the
-Idle / Photo Fallback settings if port `3018` conflicts with another local service. The manager
+**When Idle** settings if port `3018` conflicts with another local service. The manager
 can upload, list, select, delete, and enable random idle photos. Uploads are written to a
 temporary file, converted by the bundled Python/Pillow helper `photo_upload_convert.py`,
 and stored as optimized 64x64 PNG files under `image_folder`; uploaded originals are

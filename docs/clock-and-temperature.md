@@ -6,12 +6,12 @@ it. While the temperature shows, the weather joins in: sunlight, moonlight, rain
 
 ## Turn It On
 
-Open Vinyltron Settings, **Clock and Temperature**:
+Open Vinyltron Settings, **On Top of the Picture**, and switch on **Clock and Temperature**:
 
 - **Show**: clock, temperature, or both taking turns
-- **Clock Format**: 12 or 24 hour, in the time zone set in Volumio
+- **Format**: 12 or 24 hour, in the time zone set in Volumio
 - **Style**: Glass, Etched or Outline
-- **Position During Music**: a corner. Over the idle display the numerals drift slowly instead.
+- **Corner**: its place during music. Over the idle display the numerals drift slowly instead.
 
 The temperature needs a location: enter yours in the **Weather** section and save. It stays hidden until
 the first forecast arrives, and on the full weather screen, which has its own.
@@ -61,7 +61,7 @@ journalctl -u vinyltron -n 20 --no-pager
 ```
 
 Fix a fault before restarting: Vinyltron cannot start with a file it cannot read. Settings made here
-survive plugin updates and saves on the settings page. The page changes only its own four.
+survive plugin updates and saves on the settings page. The page changes only its own four. See [Settings](settings.md) for the rest of the file.
 
 ## All Settings
 

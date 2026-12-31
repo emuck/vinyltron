@@ -18,17 +18,17 @@ network; do not forward the port from your router.
 
 If the default port is already used by another service on the Pi:
 
-- The **Photo Manager** field in Vinyltron Settings shows an unavailable-port message.
+- **When Idle** in Vinyltron Settings shows **Photo Manager Problem**.
 - Journald logs an error similar to `photo manager server failed: ... EADDRINUSE`.
 - The matrix daemon can still run; only the photo manager is unavailable.
 
 Fix:
 
 1. Open `Plugins -> User Interface -> Vinyltron`.
-2. Open the **Idle / Photo Fallback** section.
+2. Open the **When Idle** section.
 3. Set **Photo Manager Port** to an unused port from `1024` to `65535`.
 4. Save.
-5. Open the updated **Photo Manager** URL shown above the port field.
+5. Reload the page and press **Open Photo Manager**.
 
 The photo manager restarts on the new port immediately. No full plugin restart is needed.
 
@@ -121,9 +121,8 @@ a quick test and the usual causes.
 
 Open Vinyltron Settings and check:
 
-- **Progress Height** is greater than `0` if you want the progress strip.
-- **Format Overlay** is enabled if you want the compact format text.
-- **Format Duration** is long enough to see after a new album starts.
+- **Progress Bar** is on, under **On Top of the Picture**.
+- **Format Badge** is on. It shows for `badge_duration` seconds after a new album starts.
 
 Useful config and logs:
 
@@ -144,22 +143,21 @@ The format label appears once per album, not once per track, so track changes wi
 same album may not show a new badge. For radio it appears when you tune a station or its
 picture changes, not when the song text changes.
 
-## Scrolling Info Does Not Appear
+## Scrolling Text Does Not Appear
 
-See [Radio and scrolling info](radio-and-scrolling.md) for what each setting does. Check:
+See [Radio and scrolling text](radio-and-scrolling.md) for what each setting does. Check:
 
-- **Scrolling Info** is not `Off`, and the source matches: `Web Radio Only` and `All Radio` do
+- **Scrolling Text** is on, and **For** matches the source: `Web Radio Only` and `All Radio` do
   not scroll ordinary music.
 - Something is playing. The line scrolls only during playback.
-- **Keep Scrolling After Artwork** is on if the station has no picture or the artwork has
+- **Over Idle Display** is on if the station has no picture or the artwork has
   already given way to the idle display.
-- **Pause Between Passes** is not very long. The line rests that many seconds between passes.
+- `scroll_pause_seconds` in `config.toml` is not very long. The line rests that many seconds between passes.
 
 ## Matrix Is Blank
 
 During boot, a blank matrix can be normal. Vinyltron keeps the matrix uninitialized until
-Volumio's local `/status` endpoint reports `ready`, then waits the configured **Startup
-Delay (seconds)** before showing any idle fallback mode. Playback artwork can still wake
+Volumio's local `/status` endpoint reports `ready`, then waits `startup_delay_seconds` before showing any idle fallback mode. Playback artwork can still wake
 the matrix immediately. If `/status` never reports `ready` (for example, Volumio is down),
 Vinyltron shows the idle display anyway after 5 minutes rather than staying blank forever.
 
