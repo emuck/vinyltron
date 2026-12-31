@@ -592,6 +592,7 @@
         "label": "Save",
         "data": [
           "ambient_enabled",
+          "ambient_size",
           "ambient_every_seconds",
           "ambient_clock_seconds",
           "ambient_temperature_seconds",
@@ -616,6 +617,31 @@
           "label": "Clock and Temperature",
           "value": false,
           "doc": "Drawn into the picture. The temperature needs a location in the Weather section."
+        },
+        {
+          "id": "ambient_size",
+          "element": "select",
+          "label": "Clock: Size",
+          "value": {},
+          "options": [
+            {
+              "value": "small",
+              "label": "Small"
+            },
+            {
+              "value": "medium",
+              "label": "Medium"
+            },
+            {
+              "value": "large",
+              "label": "Large"
+            }
+          ],
+          "doc": "Small is one line in a corner. Medium takes about a quarter of the picture, Large about half.",
+          "visibleIf": {
+            "field": "ambient_enabled",
+            "value": true
+          }
         },
         {
           "id": "ambient_every_seconds",
@@ -681,7 +707,7 @@
           "element": "input",
           "label": "Clock: Fade (seconds)",
           "value": "",
-          "doc": "How slowly it fades in and out, 0 to 10. Style, size and position are in config.toml.",
+          "doc": "How slowly it fades in and out, 0 to 10. Style and position are in config.toml.",
           "visibleIf": {
             "field": "ambient_enabled",
             "value": true

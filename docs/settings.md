@@ -35,7 +35,7 @@ Less common settings are only in the player's `config.toml`. The page never chan
 | | `progress_bar_background` | `[]` | Color of the unplayed part, such as `[40, 40, 40]`. Empty shows the picture. |
 | | `scroll_offset` | 2 | Rows below the scrolling text. Raise it to keep the Globe's place names clear. |
 | | `scroll_pause_seconds` | 20 | Rest between passes; 0 repeats without a break |
-| `[ambient]` | | | [Style, size, place and strength of the clock](clock-and-temperature.md#all-settings) |
+| `[ambient]` | | | [Style, place and strength of the clock](clock-and-temperature.md#all-settings) |
 | `[globe]` | | | [Everything about the Globe](screensavers.md#globe) |
 | `[photo_manager]` | | | Upload limits |
 

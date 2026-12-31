@@ -86,6 +86,7 @@ const FIELDS = {
     scroll_pause_seconds: ['overlays', 'scroll_pause_seconds', 'number', number(0, 3600)],
     scroll_speed: ['overlays', 'scroll_speed', 'string', oneOf('slow', 'medium', 'fast')],
     ambient_enabled: ['ambient', 'enabled', 'boolean', yesNo],
+    ambient_size: ['ambient', 'size', 'string', oneOf('small', 'medium', 'large')],
     ambient_clock_hours: ['ambient', 'clock_hours', 'number', value => (oneOf('12', '24')(value) ? parseInt(value, 10) : undefined)],
     ambient_every_seconds: ['ambient', 'every_seconds', 'number', seconds(0, 86400)],
     ambient_clock_seconds: ['ambient', 'clock_seconds', 'number', zeroOr(seconds(5, 3600))],

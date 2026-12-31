@@ -217,9 +217,9 @@ HTML = """<!doctype html>
     </select>
     <label for="amb_size">Size</label>
     <select id="amb_size" class="ambient">
-      <option value="large">Large, hours above minutes</option>
-      <option value="wide">Wide, one line</option>
+      <option value="medium">Medium</option>
       <option value="small">Small</option>
+      <option value="large">Large</option>
     </select>
     <label for="amb_place">Place</label>
     <select id="amb_place" class="ambient">

@@ -8,6 +8,8 @@ underneath, so what is behind them can still be seen.
     etched    the strokes are cut into the picture, with a lit edge
     outline   only the edge of each numeral is lit; the inside is the picture
 
+Small numerals are one LED thick, so they have a look of their own instead of a style.
+
 AmbientInfo reads the [ambient] settings and decides what to show when; the display and the
 simulator both use it. Pillow only, no hardware.
 """
@@ -75,8 +77,14 @@ class Size(NamedTuple):
     lead: float    # between lines
 
 
-SIZES = {'large': Size(12.5, 14.5, 2.3, 3.0, 3.6), 'wide': Size(11.4, 20.0, 2.4, 2.3, 4.0),
-         'small': Size(5.4, 8.4, 1.35, 1.5, 2.0)}
+SIZES = {'small': None, 'medium': Size(13.7, 16.0, 2.5, 3.3, 4.0), 'large': Size(20.0, 24.5, 3.2, 4.0, 4.0)}
+
+# Small numerals are placed LED by LED, because curves blur at this size: seven rows of four
+# LEDs, one hex digit a row. The colon uses only the last LED of each row, the degree sign three.
+_DOTS = {'0': '6999996', '1': '2622227', '2': '691248F', '3': '6916196', '4': '999F111', '5': 'F8E1196',
+         '6': '698E996', '7': 'F122444', '8': '6996996', '9': '6997196', '-': '000E000',
+         ':': '0010100', '\u00b0': '7570000'}
+_DOTS_WIDE = {':': 1, '\u00b0': 3}
 
 
 def _advance(char, size):
@@ -87,12 +95,36 @@ def _line_width(text, size):
     return sum(_advance(c, size) for c in text) + size.gap * (len(text) - 1)
 
 
-@lru_cache(maxsize=32)
-def _numerals(lines, size_name):
-    """(large mask, width, height): the lines as white pen strokes on black, SCALE times size."""
+@lru_cache(maxsize=4)
+def _small_numerals(line):
+    """(large mask, width, height), like _numerals."""
+    height = 7
+    width = sum(_DOTS_WIDE.get(char, 4) + 1 for char in line) - 1
+    mask = Image.new('L', (width, height))
+    x = 0
+    for char in line:
+        wide = _DOTS_WIDE.get(char, 4)
+        for y, row in enumerate(_DOTS[char]):
+            for column in range(wide):
+                if int(row, 16) >> (wide - 1 - column) & 1:
+                    mask.putpixel((x + column, y), 255)
+        x += wide + 1
+    return mask.resize((width * SCALE, height * SCALE), Image.NEAREST), width, height
+
+
+@lru_cache(maxsize=4)
+def _numerals(lines, size_name, room):
+    """(large mask, width, height): the lines as white pen strokes on black, SCALE times size.
+
+    They shrink when they would not fit in `room`, such as three digits in the large size.
+    """
+    if size_name == 'small':
+        return _small_numerals(lines[0])
     size = SIZES[size_name]
     width = max(_line_width(line, size) for line in lines)
     height = len(lines) * size.height + (len(lines) - 1) * size.lead
+    fit = min(1.0, room[0] / width, room[1] / height)
+    size, width, height = Size(*(value * fit for value in size)), width * fit, height * fit
     mask = Image.new('L', (int(math.ceil(width)) * SCALE + 2 * SCALE, int(math.ceil(height)) * SCALE + 2 * SCALE))
     draw = ImageDraw.Draw(mask)
     radius = size.pen / 2
@@ -134,7 +166,7 @@ def _corner_light(size, x):
 class Ambient:
     """Draws lines of numerals, and weather, into pictures."""
 
-    def __init__(self, style='glass', size='large', presence=0.7):
+    def __init__(self, style='glass', size='medium', presence=0.7):
         self.style = style
         self.size = size
         self.presence = presence
@@ -187,7 +219,7 @@ class Ambient:
         return ImageChops.screen(image, glow)
 
     def _falling(self, image, snow, stroke, now, amount):
-        """Rain or snow over the picture. Snow settles on the numerals."""
+        """Rain or snow over the picture. Snow settles on larger numerals."""
         width, height = image.size
         air = Image.new('L', image.size)
         draw = ImageDraw.Draw(air)
@@ -202,7 +234,7 @@ class Ambient:
                 draw.point((x % width, y), fill=int(150 + 105 * b))
             else:
                 draw.line((x, y, x - 0.8, y + 3 + 2 * b), fill=int(80 + 90 * b))
-        if snow:
+        if snow and self.size != 'small':  # it would fill in small numerals
             bare = ImageChops.subtract(stroke, ImageChops.offset(stroke, 0, 1))  # tops of the strokes
             air = ImageChops.lighter(air, bare.point(_scaled(1.3)))
             air = ImageChops.lighter(air, ImageChops.offset(bare, 0, -1).point(_scaled(0.75)))
@@ -210,7 +242,8 @@ class Ambient:
         return Image.composite(cover, image, air.point(_scaled(0.95 * amount)))
 
     def _placed(self, lines, size, place, now, reserve):
-        mask, width, height = _numerals(lines, self.size)
+        room = (size[0] - 2 * MARGIN, size[1] - 2 * MARGIN - max(0, reserve))
+        mask, width, height = _numerals(lines, self.size, room)
         right = size[0] - width - MARGIN
         bottom = max(MARGIN, size[1] - height - MARGIN - max(0, reserve))
         if place == 'drift':
@@ -218,13 +251,18 @@ class Ambient:
             x, y = MARGIN + x * (right - MARGIN), MARGIN + y * (bottom - MARGIN)
         else:
             x, y = (MARGIN if 'left' in place else right), (MARGIN if 'top' in place else bottom)
-        at = (int(round(x * SCALE)), int(round(y * SCALE)))  # an eighth of an LED: drifting looks smooth
-        key = (lines, size, at)
+        # Drifting by an eighth of an LED looks smooth; small numerals stay sharp only on whole LEDs.
+        step = SCALE if self.size == 'small' else 1
+        at = tuple(int(round(v * SCALE / step)) * step for v in (x, y))
+        key = (lines, size, at, room)
         if self._masks is None or self._masks[0] != key:
             large = Image.new('L', (size[0] * SCALE, size[1] * SCALE))
             large.paste(mask, at)
             stroke = large.resize(size, Image.BOX)
-            near = stroke.filter(ImageFilter.GaussianBlur(1.7)).point(_scaled(2.4))
+            if self.size == 'small':
+                near = stroke.filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.GaussianBlur(0.8))
+            else:
+                near = stroke.filter(ImageFilter.GaussianBlur(1.7)).point(_scaled(2.4))
             if self.style == 'outline':
                 edge = ImageChops.subtract(stroke.filter(ImageFilter.MaxFilter(3)), stroke)
             else:  # lit from the top left
@@ -240,6 +278,9 @@ class Ambient:
         # The picture seen through frosted glass, lit with its own color.
         frosted = image.filter(ImageFilter.GaussianBlur(1.3))
         lifted = ImageChops.screen(frosted, Image.new('RGB', image.size, tuple(int(t * 0.5) for t in self._tint)))
+        if self.size == 'small':  # too fine for glass: brighter, on a dark edge
+            bright = ImageChops.screen(frosted, Image.new('RGB', image.size, tuple(int(t * 0.8) for t in self._tint)))
+            return lay(lay(image, dim, near, 0.4 * fade + 0.6 * amount), bright, stroke, 0.6 * fade + 0.4 * amount)
         if self.style == 'glass':
             return lay(lay(image, dim, near, 0.85 * amount), lifted, stroke, 0.35 * fade + 0.65 * amount)
         if self.style == 'etched':
@@ -259,7 +300,7 @@ class Settings(NamedTuple):
     enabled: bool = False
     when: str = 'always'
     style: str = 'glass'
-    size: str = 'large'
+    size: str = 'medium'
     place: str = 'bottom_right'
     drift_when_idle: bool = True
     presence: float = 0.7
@@ -408,4 +449,4 @@ class AmbientInfo:
         when = time.localtime(now)
         hour = '%02d' % when.tm_hour if self.settings.clock_hours == 24 else str(when.tm_hour % 12 or 12)
         minute = '%02d' % when.tm_min
-        return (hour, minute) if self.settings.size == 'large' else ('%s:%s' % (hour, minute),)
+        return ('%s:%s' % (hour, minute),) if self.settings.size == 'small' else (hour, minute)

@@ -8,6 +8,7 @@ it. While the temperature shows, the weather joins in: sunlight, moonlight, rain
 
 Open Vinyltron Settings, **On Top of the Picture**, and switch on **Clock and Temperature**:
 
+- **Size**: small, medium or large. Large suits coming and going, because it covers much of an album cover.
 - **Appears**: all the time, or every so often. It then fades in, stays, and fades out completely.
 - **Time Stays** and **Temperature Stays**: how long each shows, one after the other. `0` leaves it out.
 - **Fade**: how slowly it comes and goes
@@ -74,10 +75,10 @@ survive plugin updates and saves on the settings page. The page changes only its
 | `clock_seconds` * | 0, or 5 to 3600 | 20 | How long the time stays; `0` leaves it out |
 | `temperature_seconds` * | 0, or 4 to 3600 | 8 | How long the temperature stays; `0` leaves it out |
 | `fade_seconds` * | 0 to 10 | 1.2 | Each fade in or out. Kept short enough to leave the numerals fully visible for a while. |
+| `size` * | `small`, `medium`, `large` | `medium` | One line in a corner, about a quarter of the picture, or about half. `style` applies to medium and large. |
 | `clock_hours` * | `12`, `24` | `12` | Clock format |
 | `when` | `always`, `idle` | `always` | `idle` leaves album art alone |
 | `style` | `glass`, `etched`, `outline` | `glass` | How the numerals are drawn |
-| `size` | `large`, `wide`, `small` | `large` | Hours above minutes, one line across, or a small line |
 | `place` | `top_left`, `top_right`, `bottom_left`, `bottom_right` | `bottom_right` | Corner |
 | `drift_when_idle` | `true`, `false` | `true` | Wander over the idle display; `false` stays in the corner |
 | `presence` | 0.1 to 1.0 | 0.7 | How strongly it shows |

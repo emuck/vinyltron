@@ -25,6 +25,9 @@ SUNNY = Forecast(72, 'clear', True)
 START = 28 * 1000000  # a turn of the default 20 + 8 seconds begins here
 
 
+CLOCK = {'small': ('20:48',), 'medium': ('20', '48'), 'large': ('20', '48')}
+
+
 def info(forecast=SUNNY, **section):
     return AmbientInfo({'enabled': True, **section}, lambda: forecast)
 
@@ -36,7 +39,7 @@ def changed(picture, original=GRAY):
 class DrawingTests(unittest.TestCase):
     def test_every_combination_stays_inside_the_panel(self):
         for size in SIZES:
-            for lines in ((('20', '48') if size == 'large' else ('20:48',)), ('-18\u00b0',), ('104\u00b0',)):
+            for lines in (CLOCK[size], ('-18\u00b0',), ('104\u00b0',)):
                 for style in STYLES:
                     for place in PLACES + ('drift',):
                         drawing = Ambient(style, size, 1.0)
@@ -47,8 +50,9 @@ class DrawingTests(unittest.TestCase):
     def test_numerals_stand_out_on_black_white_and_gray(self):
         for level in (0, 110, 255):
             picture = Image.new('RGB', (64, 64), (level,) * 3)
-            low, high = Ambient().draw(picture, ('10', '42')).convert('L').getextrema()
-            self.assertGreater(high - low, 60, level)
+            for size in SIZES:
+                low, high = Ambient(size=size).draw(picture, CLOCK[size]).convert('L').getextrema()
+                self.assertGreater(high - low, 60, (level, size))
 
     def test_the_rest_of_the_picture_is_untouched(self):
         drawn = Ambient(presence=1.0).draw(GRAY, ('10', '42'))
@@ -59,8 +63,22 @@ class DrawingTests(unittest.TestCase):
             for place in PLACES + ('drift',):
                 for now in (0, 100, 155):
                     drawing = Ambient(size=size)
-                    box = drawing._placed(('10', '42') if size == 'large' else ('10:42',), (64, 64), place, now, 12)[0].getbbox()
+                    box = drawing._placed(CLOCK[size], (64, 64), place, now, 12)[0].getbbox()
                     self.assertLessEqual(box[3], 52, (size, place))
+
+    def test_sizes_cover_what_they_promise(self):
+        def covered(size, lines):
+            left, top, right, bottom = Ambient(size=size)._placed(lines, (64, 64), 'bottom_right', 0, 0)[0].getbbox()
+            return (right - left) * (bottom - top) / 4096
+        self.assertGreater(covered('large', CLOCK['large']), 0.5)
+        self.assertGreater(covered('medium', CLOCK['medium']), 0.25)
+        self.assertLess(covered('small', CLOCK['small']), 0.05)
+
+    def test_small_numerals_stay_sharp_while_drifting(self):
+        small = Ambient(size='small')
+        for now in range(0, 300, 7):
+            stroke = small._placed(('12:58',), (64, 64), 'drift', now, 0)[0]
+            self.assertEqual({level for _, level in stroke.getcolors()}, {0, 255})
 
     def test_fading_starts_from_nothing(self):
         def strength(fade):
@@ -151,7 +169,7 @@ class TurnTests(unittest.TestCase):
     def test_clock_formats(self):
         midnight = time.mktime((2026, 1, 1, 0, 5, 0, 0, 1, -1))
         self.assertEqual(info(temperature_seconds=0)._moment(True, midnight).lines, ('12', '05'))
-        self.assertEqual(info(temperature_seconds=0, size='wide', clock_hours=24)._moment(True, midnight).lines, ('00:05',))
+        self.assertEqual(info(temperature_seconds=0, size='small', clock_hours=24)._moment(True, midnight).lines, ('00:05',))
 
     def test_a_still_picture_waits_for_the_next_change(self):
         minute = 60.0 * 1000000
