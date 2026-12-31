@@ -9,6 +9,11 @@ const number = (low, high) => value => {
     const n = parseInt(value, 10);
     return isNaN(n) ? undefined : Math.max(low, Math.min(high, n));
 };
+// Like number, but a fraction set by hand in config.toml is kept.
+const seconds = (low, high) => value => {
+    const n = parseFloat(value);
+    return isNaN(n) ? undefined : Math.max(low, Math.min(high, n));
+};
 const oneOf = (...allowed) => value => (allowed.indexOf(String(value)) === -1 ? undefined : String(value));
 const yesNo = value => (String(value) === 'true' ? true : String(value) === 'false' ? false : undefined);
 const text = value => (value === undefined || value === null ? undefined : String(value).trim());
@@ -82,7 +87,10 @@ const FIELDS = {
     ambient_show: ['ambient', 'show', 'string', oneOf('off', 'clock', 'temperature', 'both')],
     ambient_style: ['ambient', 'style', 'string', oneOf('glass', 'etched', 'outline')],
     ambient_place: ['ambient', 'place', 'string', oneOf('bottom_right', 'bottom_left', 'top_right', 'top_left')],
-    ambient_clock_hours: ['ambient', 'clock_hours', 'number', value => (oneOf('12', '24')(value) ? parseInt(value, 10) : undefined)]
+    ambient_clock_hours: ['ambient', 'clock_hours', 'number', value => (oneOf('12', '24')(value) ? parseInt(value, 10) : undefined)],
+    ambient_every_seconds: ['ambient', 'every_seconds', 'number', seconds(0, 86400)],
+    ambient_clock_seconds: ['ambient', 'clock_seconds', 'number', seconds(5, 3600)],
+    ambient_temperature_seconds: ['ambient', 'temperature_seconds', 'number', seconds(4, 3600)]
 };
 
 // A switch and a choice on the page, stored as one setting whose `off` value means switched off.

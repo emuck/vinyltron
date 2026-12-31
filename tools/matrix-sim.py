@@ -212,7 +212,17 @@ HTML = """<!doctype html>
       <option value="12">12 hour</option>
       <option value="24">24 hour</option>
     </select>
-    <label for="amb_clock_seconds">Clock Turn</label>
+    <label for="amb_every_seconds">Appears</label>
+    <select id="amb_every_seconds" class="ambient">
+      <option value="0">All the time</option>
+      <option value="45">Every 45 seconds (to try it)</option>
+      <option value="60">Every minute</option>
+      <option value="300">Every 5 minutes</option>
+      <option value="900">Every 15 minutes</option>
+      <option value="1800">Every 30 minutes</option>
+      <option value="3600">Every hour</option>
+    </select>
+    <label for="amb_clock_seconds">Time Stays</label>
     <select id="amb_clock_seconds" class="ambient">
       <option value="5">5 seconds</option>
       <option value="10">10 seconds</option>
@@ -220,7 +230,7 @@ HTML = """<!doctype html>
       <option value="40">40 seconds</option>
       <option value="60">60 seconds</option>
     </select>
-    <label for="amb_temperature_seconds">Temperature Turn</label>
+    <label for="amb_temperature_seconds">Temperature Stays</label>
     <select id="amb_temperature_seconds" class="ambient">
       <option value="4">4 seconds</option>
       <option value="8" selected>8 seconds</option>
@@ -233,6 +243,8 @@ HTML = """<!doctype html>
       <option value="0.6">0.6 seconds</option>
       <option value="1.2" selected>1.2 seconds</option>
       <option value="2">2 seconds</option>
+      <option value="3">3 seconds</option>
+      <option value="5">5 seconds</option>
     </select>
     <button id="copyAmbient" class="primary">Copy [ambient] Settings</button>
     <pre id="ambientToml"></pre>

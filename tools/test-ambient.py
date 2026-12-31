@@ -80,7 +80,7 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(read_settings({'show': 3, 'style': 'neon', 'presence': 'high', 'clock_hours': 13,
                                         'drift_when_idle': 'yes', 'fade_seconds': float('nan')}), Settings())
         got = read_settings({'show': ' Both ', 'presence': 7, 'clock_seconds': 0, 'fade_seconds': 99})
-        self.assertEqual((got.show, got.presence, got.clock_seconds, got.fade_seconds), ('both', 1.0, 5.0, 2.0))
+        self.assertEqual((got.show, got.presence, got.clock_seconds, got.fade_seconds), ('both', 1.0, 5.0, 10.0))
 
 
 class TurnTests(unittest.TestCase):
@@ -90,6 +90,40 @@ class TurnTests(unittest.TestCase):
         self.assertEqual((len(clock.lines), clock.weather, clock.fade), (2, 'none', 1.0))
         self.assertEqual((temperature.lines, temperature.weather, temperature.fade), (('72\u00b0',), 'sun', 1.0))
         self.assertEqual(both._moment(True, START + 20).fade, 0.0)
+
+    def test_comes_and_goes(self):
+        visits = info(every_seconds=60)
+        seen = {}
+        for tenth in range(0, 1300):
+            moment = visits._moment(False, START + 7 + tenth / 10)  # a visit begins with the first picture
+            seen[tenth / 10] = (len(moment.lines), round(moment.fade, 2)) if moment else None
+        self.assertEqual((seen[0], seen[10], seen[20], seen[24]), ((2, 0.0), (2, 1.0), (1, 0.0), (1, 1.0)))
+        self.assertEqual((seen[28], seen[59.9], seen[60], seen[70]), (None, None, (2, 0.0), (2, 1.0)))
+        self.assertLess(seen[27.9][1], 0.05)  # gone before it is taken away
+        self.assertIs(visits.draw(GRAY, False, now=START + 7 + 40), GRAY)
+
+    def test_a_still_picture_wakes_up_for_the_next_visit(self):
+        for show, length in (('both', 28), ('clock', 20), ('temperature', 8)):
+            visits, now, frames = info(show=show, every_seconds=60), float(START), 0
+            visible = []
+            while now < START + 130:
+                visible.append((now - START, visits._moment(False, now) is not None))
+                now += min(1.0, visits.still_until(False, now))  # as the daemon does
+                frames += 1
+            starts = [b[0] for a, b in zip(visible, visible[1:]) if b[1] and not a[1]]
+            ends = [b[0] for a, b in zip(visible, visible[1:]) if a[1] and not b[1]]
+            self.assertAlmostEqual(starts[0], 60, delta=0.2)
+            self.assertAlmostEqual(ends[0], length, delta=0.2)
+            self.assertLess(frames, 1000, show)
+
+    def test_a_visit_longer_than_the_interval_never_leaves(self):
+        for second in range(0, 200):
+            self.assertIsNotNone(info(every_seconds=28)._moment(False, START + second))
+
+    def test_a_long_fade_still_shows_everything(self):
+        slow = info(show='temperature', every_seconds=60, fade_seconds=10)
+        slow._moment(False, START)
+        self.assertEqual(slow._moment(False, START + 4).fade, 1.0)
 
     def test_no_temperature_until_the_weather_is_known(self):
         self.assertEqual(len(info(None)._moment(True, START + 24).lines), 2)

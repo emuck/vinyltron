@@ -12,6 +12,8 @@ Open Vinyltron Settings, **On Top of the Picture**, and switch on **Clock and Te
 - **Format**: 12 or 24 hour, in the time zone set in Volumio
 - **Style**: Glass, Etched or Outline
 - **Corner**: its place during music. Over the idle display the numerals drift slowly instead.
+- **Appears**: all the time, or every so often. It then fades in, stays, and fades out completely.
+- **Time Stays** and **Temperature Stays**: how long each shows
 
 The temperature needs a location: enter yours in the **Weather** section and save. It stays hidden until
 the first forecast arrives, and on the full weather screen, which has its own.
@@ -61,7 +63,7 @@ journalctl -u vinyltron -n 20 --no-pager
 ```
 
 Fix a fault before restarting: Vinyltron cannot start with a file it cannot read. Settings made here
-survive plugin updates and saves on the settings page. The page changes only its own four. See [Settings](settings.md) for the rest of the file.
+survive plugin updates and saves on the settings page. The page changes only its own settings. See [Settings](settings.md) for the rest of the file.
 
 ## All Settings
 
@@ -76,9 +78,10 @@ survive plugin updates and saves on the settings page. The page changes only its
 | `presence` | 0.1 to 1.0 | 0.7 | How strongly it shows |
 | `weather_effects` | `true`, `false` | `true` | Sun, moonlight, rain or snow with the temperature |
 | `clock_hours` * | `12`, `24` | `12` | Clock format |
-| `clock_seconds` | 5 to 3600 | 20 | Length of the clock's turn |
-| `temperature_seconds` | 4 to 3600 | 8 | Length of the temperature's turn |
-| `fade_seconds` | 0 to 2 | 1.2 | How long each change takes |
+| `every_seconds` * | 0 to 86400 | 0 | Come and go: `300` appears every five minutes, counted from one start to the next. `0` is always there, as is a value shorter than the visit itself. |
+| `clock_seconds` * | 5 to 3600 | 20 | How long the time stays |
+| `temperature_seconds` * | 4 to 3600 | 8 | How long the temperature stays |
+| `fade_seconds` | 0 to 10 | 1.2 | Each fade in or out. Kept short enough to leave the numerals fully visible for a while. |
 
 \* Also on the settings page. A missing or misspelled value uses the default, and a number outside its
 range is brought into it.

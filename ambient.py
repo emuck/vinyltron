@@ -265,6 +265,7 @@ class Settings(NamedTuple):
     presence: float = 0.7
     weather_effects: bool = True
     clock_hours: int = 12
+    every_seconds: float = 0.0
     clock_seconds: float = 20.0
     temperature_seconds: float = 8.0
     fade_seconds: float = 1.2
@@ -272,8 +273,8 @@ class Settings(NamedTuple):
 
 _CHOICES = {'show': ('off', 'clock', 'temperature', 'both'), 'when': ('always', 'idle'), 'style': STYLES,
             'size': tuple(SIZES), 'place': PLACES, 'clock_hours': (12, 24)}
-_RANGES = {'presence': (0.1, 1.0), 'clock_seconds': (5.0, 3600.0), 'temperature_seconds': (4.0, 3600.0),
-           'fade_seconds': (0.0, 2.0)}
+_RANGES = {'presence': (0.1, 1.0), 'every_seconds': (0.0, 86400.0), 'clock_seconds': (5.0, 3600.0), 'temperature_seconds': (4.0, 3600.0),
+           'fade_seconds': (0.0, 10.0)}
 
 
 def read_settings(section) -> Settings:
@@ -300,12 +301,19 @@ def weather_effect(forecast: Forecast) -> str:
             'rain': 'rain', 'storm': 'rain', 'snow': 'snow'}.get(forecast.condition, 'none')
 
 
+class _Turn(NamedTuple):
+    what: str  # clock, temperature or away
+    fade: float
+    left: float  # seconds until this changes
+
+
 class _Moment(NamedTuple):
     lines: tuple
     fade: float
     weather: str
     place: str
     moving: float  # redraws a second that a still picture needs
+    steady: float  # seconds until the next fade begins
 
 
 class AmbientInfo:
@@ -313,6 +321,7 @@ class AmbientInfo:
         """`forecast` returns the weather now, or None while it is not known."""
         self.settings = read_settings(section)
         self._forecast = forecast
+        self._started = None  # when the first visit began
         self._drawing = Ambient(self.settings.style, self.settings.size, self.settings.presence)
 
     def shown(self, idle: bool) -> bool:
@@ -331,51 +340,63 @@ class AmbientInfo:
         moment = self._moment(idle, now)
         next_minute = 60.0 - now % 60.0
         if moment is None:
-            return min(5.0, next_minute)
+            turn = self._turn(now, self._forecast_if_needed()) if self.shown(idle) else None
+            return max(0.05, min(5.0, turn.left)) if turn else 5.0
         if moment.moving:
             return 1.0 / moment.moving
-        return max(0.05, min(next_minute, self._turn_left(now)))
+        return max(0.05, min(next_minute, moment.steady))
 
-    def _turns(self):
-        """How long each of clock and temperature lasts, or None when there is only one."""
+    def _forecast_if_needed(self) -> Optional[Forecast]:
+        return self._forecast() if self.settings.show != 'clock' else None
+
+    def _turn(self, now, forecast) -> Optional[_Turn]:
+        """What has its turn now, or None when there is nothing to show at all."""
         s = self.settings
-        return (s.clock_seconds, s.temperature_seconds) if s.show == 'both' else None
-
-    def _turn_left(self, now):
-        turns = self._turns()
+        turns = []
+        if s.show != 'temperature':
+            turns.append(('clock', s.clock_seconds))
+        if s.show != 'clock' and forecast:
+            turns.append(('temperature', s.temperature_seconds))
         if not turns:
-            return 5.0  # a forecast may arrive
-        at = now % sum(turns)
-        end = turns[0] if at < turns[0] else sum(turns)
-        return max(0.0, end - at - self.settings.fade_seconds)
+            return None
+        length = sum(seconds for _, seconds in turns)
+        if s.every_seconds > length:
+            # Counted from the first picture, so that a change of settings shows at once.
+            if self._started is None:
+                self._started = now
+            at = (now - self._started) % s.every_seconds
+            if at >= length:
+                return _Turn('away', 0.0, s.every_seconds - at)
+        elif len(turns) == 1:
+            return _Turn(turns[0][0], 1.0, 5.0)  # always there; a forecast may still arrive
+        else:
+            at = now % length
+        for what, seconds in turns:
+            if at < seconds:
+                break
+            at -= seconds
+        left = max(0.0, seconds - at)
+        fading = min(s.fade_seconds, 0.4 * seconds)  # a short turn is still fully visible for a while
+        fade = min(1.0, at / fading, left / fading) if fading else 1.0
+        return _Turn(what, fade * fade * (3 - 2 * fade), left if fade < 1 else left - fading)
 
     def _moment(self, idle, now) -> Optional[_Moment]:
         s = self.settings
         if not self.shown(idle):
             return None
-        forecast = self._forecast() if s.show != 'clock' else None
-        turns = self._turns() if forecast else None
-        fade = 1.0
-        temperature = s.show == 'temperature'
-        if turns:
-            at = now % sum(turns)
-            temperature = at >= turns[0]
-            since = at - turns[0] if temperature else at
-            left = turns[1 if temperature else 0] - since
-            if s.fade_seconds:
-                fade = max(0.0, min(1.0, since / s.fade_seconds, left / s.fade_seconds))
-                fade = fade * fade * (3 - 2 * fade)
+        forecast = self._forecast_if_needed()
+        turn = self._turn(now, forecast)
+        if turn is None or turn.what == 'away':
+            return None
         weather = 'none'
-        if temperature:
-            if not forecast:
-                return None
+        if turn.what == 'temperature':
             lines = ('%d\u00b0' % forecast.degrees,)
             weather = weather_effect(forecast) if s.weather_effects else 'none'
         else:
             lines = self._clock(now)
         place = 'drift' if idle and s.drift_when_idle else s.place
-        moving = 15.0 if fade < 1 or weather in ('rain', 'snow') else 4.0 if place == 'drift' or weather != 'none' else 0.0
-        return _Moment(lines, fade, weather, place, moving)
+        moving = 15.0 if turn.fade < 1 or weather in ('rain', 'snow') else 4.0 if place == 'drift' or weather != 'none' else 0.0
+        return _Moment(lines, turn.fade, weather, place, moving, turn.left)
 
     def _clock(self, now):
         when = time.localtime(now)

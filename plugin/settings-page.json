@@ -596,6 +596,9 @@
           "ambient_clock_hours",
           "ambient_style",
           "ambient_place",
+          "ambient_every_seconds",
+          "ambient_clock_seconds",
+          "ambient_temperature_seconds",
           "scroll_on",
           "scroll_what",
           "scroll_after_art",
@@ -711,6 +714,65 @@
             }
           ],
           "doc": "Its place during music. When idle it drifts slowly.",
+          "visibleIf": {
+            "field": "ambient_on",
+            "value": true
+          }
+        },
+        {
+          "id": "ambient_every_seconds",
+          "element": "select",
+          "label": "Clock: Appears",
+          "value": {},
+          "options": [
+            {
+              "value": "0",
+              "label": "All the Time"
+            },
+            {
+              "value": "60",
+              "label": "Every Minute"
+            },
+            {
+              "value": "300",
+              "label": "Every 5 Minutes"
+            },
+            {
+              "value": "900",
+              "label": "Every 15 Minutes"
+            },
+            {
+              "value": "1800",
+              "label": "Every 30 Minutes"
+            },
+            {
+              "value": "3600",
+              "label": "Every Hour"
+            }
+          ],
+          "doc": "It can come and go: fade in, stay a while, and fade out again",
+          "visibleIf": {
+            "field": "ambient_on",
+            "value": true
+          }
+        },
+        {
+          "id": "ambient_clock_seconds",
+          "element": "input",
+          "label": "Clock: Time Stays (seconds)",
+          "value": "",
+          "doc": "At least 5. Used when it comes and goes, or takes turns with the temperature.",
+          "visibleIf": {
+            "field": "ambient_on",
+            "value": true
+          }
+        },
+        {
+          "id": "ambient_temperature_seconds",
+          "element": "input",
+          "label": "Clock: Temperature Stays (seconds)",
+          "value": "",
+          "doc": "At least 4. Used when it comes and goes, or takes turns with the time.",
           "visibleIf": {
             "field": "ambient_on",
             "value": true
