@@ -14,6 +14,7 @@ const seconds = (low, high) => value => {
     const n = parseFloat(value);
     return isNaN(n) ? undefined : Math.max(low, Math.min(high, n));
 };
+const zeroOr = check => value => (parseFloat(value) === 0 ? 0 : check(value));
 const oneOf = (...allowed) => value => (allowed.indexOf(String(value)) === -1 ? undefined : String(value));
 const yesNo = value => (String(value) === 'true' ? true : String(value) === 'false' ? false : undefined);
 const text = value => (value === undefined || value === null ? undefined : String(value).trim());
@@ -84,18 +85,16 @@ const FIELDS = {
     scroll_offset: ['overlays', 'scroll_offset', 'number', number(0, 56)],
     scroll_pause_seconds: ['overlays', 'scroll_pause_seconds', 'number', number(0, 3600)],
     scroll_speed: ['overlays', 'scroll_speed', 'string', oneOf('slow', 'medium', 'fast')],
-    ambient_show: ['ambient', 'show', 'string', oneOf('off', 'clock', 'temperature', 'both')],
-    ambient_style: ['ambient', 'style', 'string', oneOf('glass', 'etched', 'outline')],
-    ambient_place: ['ambient', 'place', 'string', oneOf('bottom_right', 'bottom_left', 'top_right', 'top_left')],
+    ambient_enabled: ['ambient', 'enabled', 'boolean', yesNo],
     ambient_clock_hours: ['ambient', 'clock_hours', 'number', value => (oneOf('12', '24')(value) ? parseInt(value, 10) : undefined)],
     ambient_every_seconds: ['ambient', 'every_seconds', 'number', seconds(0, 86400)],
-    ambient_clock_seconds: ['ambient', 'clock_seconds', 'number', seconds(5, 3600)],
-    ambient_temperature_seconds: ['ambient', 'temperature_seconds', 'number', seconds(4, 3600)]
+    ambient_clock_seconds: ['ambient', 'clock_seconds', 'number', zeroOr(seconds(5, 3600))],
+    ambient_temperature_seconds: ['ambient', 'temperature_seconds', 'number', zeroOr(seconds(4, 3600))],
+    ambient_fade_seconds: ['ambient', 'fade_seconds', 'number', seconds(0, 10)]
 };
 
 // A switch and a choice on the page, stored as one setting whose `off` value means switched off.
 const SWITCHED = [
-    {on: 'ambient_on', choice: 'ambient_what', stored: 'ambient_show', off: 'off', first: 'both'},
     {on: 'scroll_on', choice: 'scroll_what', stored: 'scroll_info', off: 'off', first: 'all'},
     {on: 'progress_on', choice: 'progress_size', stored: 'progress_bar_height', off: 0, first: 2}
 ];
@@ -189,6 +188,11 @@ function fromPage(section, data, get) {
     }
 
     Object.keys(sent).forEach(id => { if (FIELDS[id]) store(id, sent[id]); });
+    if (fields.ambient_clock_seconds === 0 && fields.ambient_temperature_seconds === 0) {
+        delete fields.ambient_clock_seconds;
+        delete fields.ambient_temperature_seconds;
+        problems.push('Clock: Time or Temperature (one has to stay longer than 0)');
+    }
     // Direct wiring needs software timing. Set by hand otherwise, it stays.
     if (fields.hardware_mapping && fields.hardware_mapping !== get('hardware_mapping')) {
         fields.disable_hardware_pulsing = fields.hardware_mapping === 'regular';

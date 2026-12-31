@@ -126,7 +126,12 @@ scroll_speed = "medium"    # slow | medium | fast
 
 [ambient]
 # Clock and temperature drawn into the picture. Every option is explained in docs/clock-and-temperature.md
-show = "off"               # off | clock | temperature | both (they take turns)
+enabled = false
+every_seconds = 0          # come and go: 300 appears every 5 minutes; 0 is always there
+clock_seconds = 20         # how long the time stays before the temperature's turn; 0 leaves the time out
+temperature_seconds = 8    # how long the temperature stays; 0 leaves it out
+fade_seconds = 1.2         # each fade in or out, 0-10
+clock_hours = 12           # 12 | 24
 when = "always"            # always | idle (leaves album art alone)
 style = "glass"            # glass | etched | outline
 size = "large"             # large (hours above minutes) | wide (one line) | small
@@ -134,11 +139,6 @@ place = "bottom_right"     # top_left | top_right | bottom_left | bottom_right
 drift_when_idle = true     # wander slowly over the idle display instead of staying in place
 presence = 0.7             # how strongly it shows, 0.1-1.0
 weather_effects = true     # sun, moonlight, rain or snow while the temperature shows
-clock_hours = 12           # 12 | 24
-every_seconds = 0          # come and go: 300 appears every 5 minutes; 0 is always there
-clock_seconds = 20         # how long the time stays, with show = "both" or when it comes and goes
-temperature_seconds = 8    # the same for the temperature
-fade_seconds = 1.2         # each fade in or out, 0-10
 
 [photo_manager]
 # Limits for photos sent to the Photo Manager. They keep a big upload from using up the Pi's

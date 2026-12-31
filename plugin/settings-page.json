@@ -591,14 +591,12 @@
       "saveButton": {
         "label": "Save",
         "data": [
-          "ambient_on",
-          "ambient_what",
-          "ambient_clock_hours",
-          "ambient_style",
-          "ambient_place",
+          "ambient_enabled",
           "ambient_every_seconds",
           "ambient_clock_seconds",
           "ambient_temperature_seconds",
+          "ambient_fade_seconds",
+          "ambient_clock_hours",
           "scroll_on",
           "scroll_what",
           "scroll_after_art",
@@ -613,111 +611,11 @@
       },
       "content": [
         {
-          "id": "ambient_on",
+          "id": "ambient_enabled",
           "element": "switch",
           "label": "Clock and Temperature",
           "value": false,
           "doc": "Drawn into the picture. The temperature needs a location in the Weather section."
-        },
-        {
-          "id": "ambient_what",
-          "element": "select",
-          "label": "Clock: Show",
-          "value": {},
-          "options": [
-            {
-              "value": "both",
-              "label": "Both, in Turns"
-            },
-            {
-              "value": "clock",
-              "label": "Clock"
-            },
-            {
-              "value": "temperature",
-              "label": "Temperature"
-            }
-          ],
-          "doc": "What the numerals show",
-          "visibleIf": {
-            "field": "ambient_on",
-            "value": true
-          }
-        },
-        {
-          "id": "ambient_clock_hours",
-          "element": "select",
-          "label": "Clock: Format",
-          "value": {},
-          "options": [
-            {
-              "value": "12",
-              "label": "12 Hour"
-            },
-            {
-              "value": "24",
-              "label": "24 Hour"
-            }
-          ],
-          "doc": "Uses the time zone set in Volumio",
-          "visibleIf": {
-            "field": "ambient_on",
-            "value": true
-          }
-        },
-        {
-          "id": "ambient_style",
-          "element": "select",
-          "label": "Clock: Style",
-          "value": {},
-          "options": [
-            {
-              "value": "glass",
-              "label": "Glass"
-            },
-            {
-              "value": "etched",
-              "label": "Etched"
-            },
-            {
-              "value": "outline",
-              "label": "Outline"
-            }
-          ],
-          "doc": "How the numerals are drawn",
-          "visibleIf": {
-            "field": "ambient_on",
-            "value": true
-          }
-        },
-        {
-          "id": "ambient_place",
-          "element": "select",
-          "label": "Clock: Corner",
-          "value": {},
-          "options": [
-            {
-              "value": "bottom_right",
-              "label": "Bottom Right"
-            },
-            {
-              "value": "bottom_left",
-              "label": "Bottom Left"
-            },
-            {
-              "value": "top_right",
-              "label": "Top Right"
-            },
-            {
-              "value": "top_left",
-              "label": "Top Left"
-            }
-          ],
-          "doc": "Its place during music. When idle it drifts slowly.",
-          "visibleIf": {
-            "field": "ambient_on",
-            "value": true
-          }
         },
         {
           "id": "ambient_every_seconds",
@@ -752,7 +650,7 @@
           ],
           "doc": "It can come and go: fade in, stay a while, and fade out again",
           "visibleIf": {
-            "field": "ambient_on",
+            "field": "ambient_enabled",
             "value": true
           }
         },
@@ -761,9 +659,9 @@
           "element": "input",
           "label": "Clock: Time Stays (seconds)",
           "value": "",
-          "doc": "At least 5. Used when it comes and goes, or takes turns with the temperature.",
+          "doc": "How long the time shows. 0 leaves it out, otherwise at least 5.",
           "visibleIf": {
-            "field": "ambient_on",
+            "field": "ambient_enabled",
             "value": true
           }
         },
@@ -772,9 +670,41 @@
           "element": "input",
           "label": "Clock: Temperature Stays (seconds)",
           "value": "",
-          "doc": "At least 4. Used when it comes and goes, or takes turns with the time.",
+          "doc": "How long the temperature shows after it. 0 leaves it out, otherwise at least 4.",
           "visibleIf": {
-            "field": "ambient_on",
+            "field": "ambient_enabled",
+            "value": true
+          }
+        },
+        {
+          "id": "ambient_fade_seconds",
+          "element": "input",
+          "label": "Clock: Fade (seconds)",
+          "value": "",
+          "doc": "How slowly it fades in and out, 0 to 10. Style, size and position are in config.toml.",
+          "visibleIf": {
+            "field": "ambient_enabled",
+            "value": true
+          }
+        },
+        {
+          "id": "ambient_clock_hours",
+          "element": "select",
+          "label": "Clock: Format",
+          "value": {},
+          "options": [
+            {
+              "value": "12",
+              "label": "12 Hour"
+            },
+            {
+              "value": "24",
+              "label": "24 Hour"
+            }
+          ],
+          "doc": "Uses the time zone set in Volumio",
+          "visibleIf": {
+            "field": "ambient_enabled",
             "value": true
           }
         },

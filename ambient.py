@@ -256,7 +256,7 @@ class Forecast(NamedTuple):
 
 class Settings(NamedTuple):
     """The [ambient] section of config.toml, brought into range."""
-    show: str = 'off'
+    enabled: bool = False
     when: str = 'always'
     style: str = 'glass'
     size: str = 'large'
@@ -271,10 +271,11 @@ class Settings(NamedTuple):
     fade_seconds: float = 1.2
 
 
-_CHOICES = {'show': ('off', 'clock', 'temperature', 'both'), 'when': ('always', 'idle'), 'style': STYLES,
+_CHOICES = {'when': ('always', 'idle'), 'style': STYLES,
             'size': tuple(SIZES), 'place': PLACES, 'clock_hours': (12, 24)}
 _RANGES = {'presence': (0.1, 1.0), 'every_seconds': (0.0, 86400.0), 'clock_seconds': (5.0, 3600.0), 'temperature_seconds': (4.0, 3600.0),
            'fade_seconds': (0.0, 10.0)}
+_MAY_BE_ZERO = ('clock_seconds', 'temperature_seconds')  # 0: not shown at all
 
 
 def read_settings(section) -> Settings:
@@ -289,7 +290,12 @@ def read_settings(section) -> Settings:
         elif key in _RANGES:
             low, high = _RANGES[key]
             number = isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
-            value = max(low, min(high, float(value))) if number else default
+            if not number:
+                value = default
+            elif value > 0 or key not in _MAY_BE_ZERO:
+                value = max(low, min(high, float(value)))
+            else:
+                value = 0.0
         elif not isinstance(value, bool):
             value = default
         values[key] = value
@@ -325,7 +331,7 @@ class AmbientInfo:
         self._drawing = Ambient(self.settings.style, self.settings.size, self.settings.presence)
 
     def shown(self, idle: bool) -> bool:
-        return self.settings.show != 'off' and (idle or self.settings.when == 'always')
+        return self.settings.enabled and (idle or self.settings.when == 'always')
 
     def draw(self, image, idle: bool, reserve: int = 0, now: Optional[float] = None):
         now = time.time() if now is None else now
@@ -347,15 +353,15 @@ class AmbientInfo:
         return max(0.05, min(next_minute, moment.steady))
 
     def _forecast_if_needed(self) -> Optional[Forecast]:
-        return self._forecast() if self.settings.show != 'clock' else None
+        return self._forecast() if self.settings.temperature_seconds else None
 
     def _turn(self, now, forecast) -> Optional[_Turn]:
         """What has its turn now, or None when there is nothing to show at all."""
         s = self.settings
         turns = []
-        if s.show != 'temperature':
+        if s.clock_seconds:
             turns.append(('clock', s.clock_seconds))
-        if s.show != 'clock' and forecast:
+        if s.temperature_seconds and forecast:
             turns.append(('temperature', s.temperature_seconds))
         if not turns:
             return None

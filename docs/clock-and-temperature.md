@@ -8,12 +8,12 @@ it. While the temperature shows, the weather joins in: sunlight, moonlight, rain
 
 Open Vinyltron Settings, **On Top of the Picture**, and switch on **Clock and Temperature**:
 
-- **Show**: clock, temperature, or both taking turns
-- **Format**: 12 or 24 hour, in the time zone set in Volumio
-- **Style**: Glass, Etched or Outline
-- **Corner**: its place during music. Over the idle display the numerals drift slowly instead.
 - **Appears**: all the time, or every so often. It then fades in, stays, and fades out completely.
-- **Time Stays** and **Temperature Stays**: how long each shows
+- **Time Stays** and **Temperature Stays**: how long each shows, one after the other. `0` leaves it out.
+- **Fade**: how slowly it comes and goes
+- **Format**: 12 or 24 hour, in the time zone set in Volumio
+
+It sits in a corner during music and drifts slowly over the idle display.
 
 The temperature needs a location: enter yours in the **Weather** section and save. It stays hidden until
 the first forecast arrives, and on the full weather screen, which has its own.
@@ -69,19 +69,19 @@ survive plugin updates and saves on the settings page. The page changes only its
 
 | Setting | Values | Default | What it does |
 |---|---|---|---|
-| `show` * | `off`, `clock`, `temperature`, `both` | `off` | `both` takes turns |
+| `enabled` * | `true`, `false` | `false` | On or off |
+| `every_seconds` * | 0 to 86400 | 0 | `300` appears every five minutes, counted from one start to the next. `0` is always there, as is a value shorter than the visit itself. |
+| `clock_seconds` * | 0, or 5 to 3600 | 20 | How long the time stays; `0` leaves it out |
+| `temperature_seconds` * | 0, or 4 to 3600 | 8 | How long the temperature stays; `0` leaves it out |
+| `fade_seconds` * | 0 to 10 | 1.2 | Each fade in or out. Kept short enough to leave the numerals fully visible for a while. |
+| `clock_hours` * | `12`, `24` | `12` | Clock format |
 | `when` | `always`, `idle` | `always` | `idle` leaves album art alone |
-| `style` * | `glass`, `etched`, `outline` | `glass` | How the numerals are drawn |
+| `style` | `glass`, `etched`, `outline` | `glass` | How the numerals are drawn |
 | `size` | `large`, `wide`, `small` | `large` | Hours above minutes, one line across, or a small line |
-| `place` * | `top_left`, `top_right`, `bottom_left`, `bottom_right` | `bottom_right` | Corner |
+| `place` | `top_left`, `top_right`, `bottom_left`, `bottom_right` | `bottom_right` | Corner |
 | `drift_when_idle` | `true`, `false` | `true` | Wander over the idle display; `false` stays in the corner |
 | `presence` | 0.1 to 1.0 | 0.7 | How strongly it shows |
 | `weather_effects` | `true`, `false` | `true` | Sun, moonlight, rain or snow with the temperature |
-| `clock_hours` * | `12`, `24` | `12` | Clock format |
-| `every_seconds` * | 0 to 86400 | 0 | Come and go: `300` appears every five minutes, counted from one start to the next. `0` is always there, as is a value shorter than the visit itself. |
-| `clock_seconds` * | 5 to 3600 | 20 | How long the time stays |
-| `temperature_seconds` * | 4 to 3600 | 8 | How long the temperature stays |
-| `fade_seconds` | 0 to 10 | 1.2 | Each fade in or out. Kept short enough to leave the numerals fully visible for a while. |
 
 \* Also on the settings page. A missing or misspelled value uses the default, and a number outside its
 range is brought into it.

@@ -122,8 +122,8 @@ const tests = {
         await p.save('section_idle', {fallback_mode: 'mixed'});
         assert.equal(p.toml('rotation', 'weather'), 'true');
         assert.equal(p.toml('rotation', 'slot_seconds'), '60');
-        await p.save('section_overlays', {ambient_on: true});
-        assert.equal(p.toml('ambient', 'show'), '"both"');
+        await p.save('section_overlays', {ambient_enabled: true});
+        assert.equal(p.toml('ambient', 'enabled'), 'true');
     },
     'settings that are only in config.toml survive every save': async () => {
         const p = fresh();
@@ -156,13 +156,25 @@ const tests = {
         const p = fresh();
         p.edit('scroll_info = "off"', 'scroll_info = "webradio"');
         p.edit('\nprogress_bar_height = 0', '\nprogress_bar_height = 5');
-        p.edit('show = "off"', 'show = "clock"');
-        await p.save('section_overlays', {scroll_on: false, progress_on: false, ambient_on: false});
-        assert.deepEqual([p.toml('overlays', 'scroll_info'), p.toml('overlays', 'progress_bar_height'), p.toml('ambient', 'show')], ['"off"', '0', '"off"']);
+        await p.save('section_overlays', {scroll_on: false, progress_on: false});
+        assert.deepEqual([p.toml('overlays', 'scroll_info'), p.toml('overlays', 'progress_bar_height')], ['"off"', '0']);
         const again = player(p.files[TOML], JSON.parse(JSON.stringify(p.values)));  // restarted
-        await again.save('section_overlays', {scroll_on: true, progress_on: true, ambient_on: true});
-        assert.deepEqual([again.toml('overlays', 'scroll_info'), again.toml('overlays', 'progress_bar_height'), again.toml('ambient', 'show')], ['"webradio"', '5', '"clock"']);
+        await again.save('section_overlays', {scroll_on: true, progress_on: true});
+        assert.deepEqual([again.toml('overlays', 'scroll_info'), again.toml('overlays', 'progress_bar_height')], ['"webradio"', '5']);
         assert.equal(again.toml('overlays', 'progress_bar'), 'true');
+    },
+    'the time or the temperature can be left out, but not both': async () => {
+        const p = fresh();
+        const now = () => [p.toml('ambient', 'clock_seconds'), p.toml('ambient', 'temperature_seconds')];
+        await p.save('section_overlays', {ambient_enabled: true, ambient_temperature_seconds: '0', ambient_fade_seconds: '2.5'});
+        assert.deepEqual(now(), ['20', '0']);
+        assert.equal(p.toml('ambient', 'fade_seconds'), '2.5');
+        assert.equal(p.toasts.pop()[0], 'success');
+        await p.save('section_overlays', {ambient_clock_seconds: '0'});
+        assert.deepEqual(now(), ['20', '0']);
+        assert.equal(p.toasts.pop()[0], 'warning');
+        await p.save('section_overlays', {ambient_clock_seconds: '0', ambient_temperature_seconds: '2'});
+        assert.deepEqual(now(), ['0', '4']);
     },
     'what shows while music plays': async () => {
         const p = fresh();
@@ -208,8 +220,10 @@ const tests = {
     'edits made by hand show on the page without a restart': async () => {
         const p = fresh();
         p.edit('style = "glass" ', 'style = "etched" ');
-        p.edit('show = "off"', 'show = "clock"');
+        p.edit('clock_hours = 12', 'clock_hours = 24');
+        p.edit('enabled = false\nevery', 'enabled = true\nevery');
         await p.save('section_overlays', {format_badge: true});
+        assert.equal(p.toml('ambient', 'clock_hours'), '24');
         assert.equal(p.toml('ambient', 'style'), '"etched"');
         assert.equal(p.toml('overlays', 'format_badge'), 'true');
     },
