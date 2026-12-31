@@ -47,6 +47,7 @@ _STROKES = {
 }
 
 
+@lru_cache(maxsize=None)
 def _points(stroke):
     """A stroke as closely spaced points."""
     tokens, at, points = stroke.replace('M', 'M ').replace('L', 'L ').replace('C', 'C ').split(), 0, []
@@ -77,7 +78,8 @@ class Size(NamedTuple):
     lead: float    # between lines
 
 
-SIZES = {'small': None, 'medium': Size(13.7, 16.0, 2.5, 3.3, 4.0), 'large': Size(20.0, 24.5, 3.2, 4.0, 4.0)}
+SIZES = {'small': None,  # drawn from _DOTS
+         'medium': Size(13.7, 16.0, 2.5, 3.3, 4.0), 'large': Size(20.0, 24.5, 3.2, 4.0, 4.0)}
 
 # Small numerals are placed LED by LED, because curves blur at this size: seven rows of four
 # LEDs, one hex digit a row. The colon uses only the last LED of each row, the degree sign three.
@@ -95,13 +97,10 @@ def _line_width(text, size):
     return sum(_advance(c, size) for c in text) + size.gap * (len(text) - 1)
 
 
-@lru_cache(maxsize=4)
-def _small_numerals(line):
-    """(large mask, width, height), like _numerals."""
-    height = 7
-    width = sum(_DOTS_WIDE.get(char, 4) + 1 for char in line) - 1
-    mask = Image.new('L', (width, height))
-    x = 0
+def _dots(line):
+    """(large mask, width, height) of one line in small numerals."""
+    width, height = sum(_DOTS_WIDE.get(char, 4) + 1 for char in line) - 1, 7
+    mask, x = Image.new('L', (width, height)), 0
     for char in line:
         wide = _DOTS_WIDE.get(char, 4)
         for y, row in enumerate(_DOTS[char]):
@@ -112,18 +111,20 @@ def _small_numerals(line):
     return mask.resize((width * SCALE, height * SCALE), Image.NEAREST), width, height
 
 
-@lru_cache(maxsize=4)
-def _numerals(lines, size_name, room):
-    """(large mask, width, height): the lines as white pen strokes on black, SCALE times size.
+@lru_cache(maxsize=8)
+def _numerals(lines, size, room):
+    """(large mask, width, height): the lines in white on black, drawn SCALE times larger.
 
-    They shrink when they would not fit in `room`, such as three digits in the large size.
+    They shrink to fit `room`, as three digits must in the large size. None if that would
+    leave them too small to read.
     """
-    if size_name == 'small':
-        return _small_numerals(lines[0])
-    size = SIZES[size_name]
+    if size is None:
+        return _dots(lines[0]) if room[1] >= 7 else None
     width = max(_line_width(line, size) for line in lines)
     height = len(lines) * size.height + (len(lines) - 1) * size.lead
     fit = min(1.0, room[0] / width, room[1] / height)
+    if fit < 0.4:
+        return None
     size, width, height = Size(*(value * fit for value in size)), width * fit, height * fit
     mask = Image.new('L', (int(math.ceil(width)) * SCALE + 2 * SCALE, int(math.ceil(height)) * SCALE + 2 * SCALE))
     draw = ImageDraw.Draw(mask)
@@ -150,8 +151,9 @@ def _numerals(lines, size_name, room):
     return mask, width, height
 
 
-def _scaled(factor, add=0.0):
-    return [max(0, min(255, int(i * factor + add + 0.5))) for i in range(256)]
+@lru_cache(maxsize=64)
+def _scaled(factor):
+    return [min(255, int(i * factor + 0.5)) for i in range(256)]
 
 
 @lru_cache(maxsize=4)
@@ -163,60 +165,74 @@ def _corner_light(size, x):
     return light
 
 
+@lru_cache(maxsize=4)
+def _glow(size, x, reach, color, strength):
+    """Light of one color from a top corner, fading out over `reach`."""
+    light = _corner_light(size, x).point([int(max(0.0, 1 - i / 255.0 * 1.5 * size[0] / reach) ** 1.6 * 255)
+                                          for i in range(256)])
+    return Image.merge('RGB', [light.point(_scaled(c / 255.0 * strength)) for c in color])
+
+
 class Ambient:
     """Draws lines of numerals, and weather, into pictures."""
 
     def __init__(self, style='glass', size='medium', presence=0.7):
-        self.style = style
-        self.size = size
-        self.presence = presence
+        self._size = SIZES[size]
+        self._style = 'dots' if self._size is None else style
+        self._presence = presence
         self._masks = None
         self._tint = None
+        self._tinted = 0.0  # when
+        self.settled = True  # whether the numerals have reached the color of the picture
 
     def draw(self, image, lines, place='bottom_right', now=0.0, fade=1.0, weather='none', reserve=0):
         """The picture with `lines` in it.
 
         `place` is a corner or 'drift'. `fade` from 0 to 1 brings everything in and out.
         `reserve` rows at the bottom are kept clear for the progress bar and scrolling text.
+        `now` is in seconds, and has to run evenly.
         """
         if fade <= 0 or not lines:
             return image
+        masks = self._placed(tuple(lines), image.size, place, now, reserve)
+        if masks is None:
+            return image
         image = image.convert('RGB')
-        amount = self.presence * min(1.0, fade)
-        self._follow_color(image)
-        stroke, near, edge = self._placed(tuple(lines), image.size, place, now, reserve)
+        amount = self._presence * fade
+        self._follow_color(image, now)
         if weather in ('sun', 'moon'):
-            image = self._glow(image, weather, 'left' in place, now, amount)
-        image = self._light(image, stroke, near, edge, amount, min(1.0, fade))
+            image = self._shine(image, weather, 'left' in place, now, amount)
+        image = self._light(image, *masks, amount, fade)
         if weather in ('rain', 'snow'):
-            image = self._falling(image, weather == 'snow', stroke, now, amount)
+            image = self._falling(image, weather == 'snow', masks[0], now, amount)
         return image
 
-    def _follow_color(self, image):
-        """The numerals take a pale version of the picture's own color, and change with it slowly."""
+    def _follow_color(self, image, now):
+        """The numerals take a pale version of the picture's own color, and glide to a new one."""
+        passed = now - self._tinted
+        if self._tint and 0 <= passed < 0.2:
+            self.settled = False  # not looked at, so look again soon
+            return
         # Weighted by brightness, so the bright parts of a dark picture decide.
-        small = image.resize((16, 16), Image.BOX)
         total = [0.0, 0.0, 0.0]
-        data = small.tobytes()
+        data = image.resize((16, 16), Image.BOX).tobytes()
         for pixel in zip(data[0::3], data[1::3], data[2::3]):
             weight = max(pixel) + 1.0
             for i in range(3):
                 total[i] += pixel[i] * weight
-        top = max(total) or 1.0
-        goal = [255 * (0.45 + 0.55 * t / top) if sum(total) > 0 else 255 for t in total]
-        old = self._tint or goal
-        self._tint = [o + (g - o) * 0.06 for o, g in zip(old, goal)]
+        top = max(total)
+        goal = [255 * (0.45 + 0.55 * t / top) if top else 255 for t in total]
+        part = 1 - math.exp(-passed) if self._tint and passed >= 0 else 1.0
+        self._tint = [o + (g - o) * part for o, g in zip(self._tint or goal, goal)]
+        self._tinted = now
+        self.settled = max(abs(g - t) for g, t in zip(goal, self._tint)) < 3
 
-    def _glow(self, image, weather, from_right, now, amount):
+    def _shine(self, image, weather, from_right, now, amount):
         """Sun or moonlight from the corner across from the numerals, breathing slowly."""
-        size = image.size
-        x = size[0] if from_right else 0
-        reach = (0.95 if weather == 'sun' else 0.7) * size[0] * (1 + 0.06 * math.sin(now * 0.5))
+        width = image.size[0]
+        reach = (0.95 if weather == 'sun' else 0.7) * width * (1 + 0.06 * math.sin(now * 0.5))
         color = (255, 176, 64) if weather == 'sun' else (150, 180, 255)
-        light = _corner_light(size, x).point([int(max(0.0, 1 - i / 255.0 * 1.5 * size[0] / reach) ** 1.6 * 255)
-                                              for i in range(256)])
-        glow = Image.merge('RGB', [light.point(_scaled(c / 255.0 * 0.75 * amount)) for c in color])
-        return ImageChops.screen(image, glow)
+        return ImageChops.screen(image, _glow(image.size, width if from_right else 0, round(reach * 4) / 4, color, 0.75 * amount))
 
     def _falling(self, image, snow, stroke, now, amount):
         """Rain or snow over the picture. Snow settles on larger numerals."""
@@ -234,7 +250,7 @@ class Ambient:
                 draw.point((x % width, y), fill=int(150 + 105 * b))
             else:
                 draw.line((x, y, x - 0.8, y + 3 + 2 * b), fill=int(80 + 90 * b))
-        if snow and self.size != 'small':  # it would fill in small numerals
+        if snow and self._style != 'dots':  # it would fill in small numerals
             bare = ImageChops.subtract(stroke, ImageChops.offset(stroke, 0, 1))  # tops of the strokes
             air = ImageChops.lighter(air, bare.point(_scaled(1.3)))
             air = ImageChops.lighter(air, ImageChops.offset(bare, 0, -1).point(_scaled(0.75)))
@@ -242,51 +258,52 @@ class Ambient:
         return Image.composite(cover, image, air.point(_scaled(0.95 * amount)))
 
     def _placed(self, lines, size, place, now, reserve):
+        """Masks the size of the picture: (strokes, the area around them), or None without space."""
         room = (size[0] - 2 * MARGIN, size[1] - 2 * MARGIN - max(0, reserve))
-        mask, width, height = _numerals(lines, self.size, room)
-        right = size[0] - width - MARGIN
-        bottom = max(MARGIN, size[1] - height - MARGIN - max(0, reserve))
+        numerals = _numerals(lines, self._size, room)
+        if numerals is None:
+            return None
+        mask, width, height = numerals
+        x, y = room[0] - width, room[1] - height  # the space left over
         if place == 'drift':
-            x, y = (0.5 - 0.5 * math.cos(2 * math.pi * now / s) for s in DRIFT_SECONDS)
-            x, y = MARGIN + x * (right - MARGIN), MARGIN + y * (bottom - MARGIN)
+            x, y = (v * (0.5 - 0.5 * math.cos(2 * math.pi * now / s)) for v, s in zip((x, y), DRIFT_SECONDS))
         else:
-            x, y = (MARGIN if 'left' in place else right), (MARGIN if 'top' in place else bottom)
-        # Drifting by an eighth of an LED looks smooth; small numerals stay sharp only on whole LEDs.
-        step = SCALE if self.size == 'small' else 1
-        at = tuple(int(round(v * SCALE / step)) * step for v in (x, y))
-        key = (lines, size, at, room)
+            x, y = 0 if 'left' in place else x, 0 if 'top' in place else y
+        # Drifting by an eighth of an LED looks smooth; dots stay sharp only on whole LEDs.
+        step = SCALE if self._style == 'dots' else 1
+        x, y = (int(round((MARGIN + v) * SCALE / step)) * step for v in (x, y))
+        key = (lines, size, room, x, y)
         if self._masks is None or self._masks[0] != key:
-            large = Image.new('L', (size[0] * SCALE, size[1] * SCALE))
-            large.paste(mask, at)
-            stroke = large.resize(size, Image.BOX)
-            if self.size == 'small':
+            large = Image.new('L', (mask.width + SCALE, mask.height + SCALE))
+            large.paste(mask, (x % SCALE, y % SCALE))
+            stroke = Image.new('L', size)
+            stroke.paste(large.reduce(SCALE), (x // SCALE, y // SCALE))
+            if self._style == 'dots':
                 near = stroke.filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.GaussianBlur(0.8))
             else:
                 near = stroke.filter(ImageFilter.GaussianBlur(1.7)).point(_scaled(2.4))
-            if self.style == 'outline':
-                edge = ImageChops.subtract(stroke.filter(ImageFilter.MaxFilter(3)), stroke)
-            else:  # lit from the top left
-                edge = ImageChops.subtract(ImageChops.offset(stroke, 1, 1), stroke)
-            self._masks = (key, stroke, near, edge)
+            self._masks = (key, stroke, near)
         return self._masks[1:]
 
-    def _light(self, image, stroke, near, edge, amount, fade):
+    def _light(self, image, stroke, near, amount, fade):
         def lay(base, top, mask, strength):
             return Image.composite(top, base, mask.point(_scaled(strength)))
 
-        dim = image.point(_scaled(0.30) * 3)
+        def dimmed(light):
+            return image.point(_scaled(light) * 3)
+
         # The picture seen through frosted glass, lit with its own color.
-        frosted = image.filter(ImageFilter.GaussianBlur(1.3))
-        lifted = ImageChops.screen(frosted, Image.new('RGB', image.size, tuple(int(t * 0.5) for t in self._tint)))
-        if self.size == 'small':  # too fine for glass: brighter, on a dark edge
-            bright = ImageChops.screen(frosted, Image.new('RGB', image.size, tuple(int(t * 0.8) for t in self._tint)))
-            return lay(lay(image, dim, near, 0.4 * fade + 0.6 * amount), bright, stroke, 0.6 * fade + 0.4 * amount)
-        if self.style == 'glass':
-            return lay(lay(image, dim, near, 0.85 * amount), lifted, stroke, 0.35 * fade + 0.65 * amount)
-        if self.style == 'etched':
-            dark = image.point(_scaled(0.16) * 3)
-            return lay(lay(image, dark, stroke, 0.3 * fade + 0.7 * amount), lifted, edge, 0.2 * fade + 0.7 * amount)
-        return lay(lay(image, dim, near, 0.55 * amount), lifted, edge, 0.3 * fade + 0.7 * amount)
+        tint = tuple(int(t * (0.8 if self._style == 'dots' else 0.5)) for t in self._tint)
+        lifted = ImageChops.screen(image.filter(ImageFilter.GaussianBlur(1.3)), Image.new('RGB', image.size, tint))
+        if self._style == 'dots':  # too fine for glass: brighter, on a dark edge
+            return lay(lay(image, dimmed(0.30), near, 0.4 * fade + 0.6 * amount), lifted, stroke, 0.6 * fade + 0.4 * amount)
+        if self._style == 'glass':
+            return lay(lay(image, dimmed(0.30), near, 0.85 * amount), lifted, stroke, 0.35 * fade + 0.65 * amount)
+        if self._style == 'etched':  # lit from the top left
+            edge = ImageChops.subtract(ImageChops.offset(stroke, 1, 1), stroke)
+            return lay(lay(image, dimmed(0.16), stroke, 0.3 * fade + 0.7 * amount), lifted, edge, 0.2 * fade + 0.7 * amount)
+        edge = ImageChops.subtract(stroke.filter(ImageFilter.MaxFilter(3)), stroke)
+        return lay(lay(image, dimmed(0.30), near, 0.55 * amount), lifted, edge, 0.3 * fade + 0.7 * amount)
 
 
 class Forecast(NamedTuple):
@@ -333,10 +350,8 @@ def read_settings(section) -> Settings:
             number = isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
             if not number:
                 value = default
-            elif value > 0 or key not in _MAY_BE_ZERO:
+            elif value or key not in _MAY_BE_ZERO:
                 value = max(low, min(high, float(value)))
-            else:
-                value = 0.0
         elif not isinstance(value, bool):
             value = default
         values[key] = value
@@ -348,105 +363,117 @@ def weather_effect(forecast: Forecast) -> str:
             'rain': 'rain', 'storm': 'rain', 'snow': 'snow'}.get(forecast.condition, 'none')
 
 
-class _Turn(NamedTuple):
-    what: str  # clock, temperature or away
-    fade: float
-    left: float  # seconds until this changes
-
-
-class _Moment(NamedTuple):
+class Moment(NamedTuple):
+    """Everything about one instant that decides how it looks, besides slow movement."""
     lines: tuple
     fade: float
     weather: str
     place: str
-    moving: float  # redraws a second that a still picture needs
-    steady: float  # seconds until the next fade begins
+
+    @property
+    def moves(self):
+        return self.place == 'drift' or self.weather != 'none'
+
+
+class _Turn(NamedTuple):
+    what: str  # clock or temperature
+    begin: float  # seconds into the visit
+    end: float
+
+
+class _Visit(NamedTuple):
+    """One appearance: its turns, then nothing until `period` is over and the next one begins.
+
+    What takes part is settled when it begins, so the weather coming or going cannot make
+    the numerals jump. Alone and always there, the only turn never ends.
+    """
+    start: float
+    turns: tuple
+    period: float
 
 
 class AmbientInfo:
+    """Two clocks: `now` runs evenly and times everything; `wall` is only the time of day, which
+    jumps when a player without a clock of its own finds the time on the network.
+    """
+
     def __init__(self, section=None, forecast: Callable[[], Optional[Forecast]] = lambda: None):
         """`forecast` returns the weather now, or None while it is not known."""
         self.settings = read_settings(section)
         self._forecast = forecast
-        self._started = None  # when the first visit began
+        self._visit = None
         self._drawing = Ambient(self.settings.style, self.settings.size, self.settings.presence)
+
+    @property
+    def settled(self) -> bool:
+        return self._drawing.settled
 
     def shown(self, idle: bool) -> bool:
         return self.settings.enabled and (idle or self.settings.when == 'always')
 
-    def draw(self, image, idle: bool, reserve: int = 0, now: Optional[float] = None):
-        now = time.time() if now is None else now
-        moment = self._moment(idle, now)
+    def draw(self, image, moment: Optional[Moment], reserve: int = 0, now: Optional[float] = None):
         if moment is None:
             return image
+        now = time.monotonic() if now is None else now
         return self._drawing.draw(image, moment.lines, moment.place, now, moment.fade, moment.weather, reserve)
 
-    def still_until(self, idle: bool, now: Optional[float] = None) -> float:
-        """Seconds until a picture that does not move by itself has to be drawn again."""
-        now = time.time() if now is None else now
-        moment = self._moment(idle, now)
-        next_minute = 60.0 - now % 60.0
-        if moment is None:
-            turn = self._turn(now, self._forecast_if_needed()) if self.shown(idle) else None
-            return max(0.05, min(5.0, turn.left)) if turn else 5.0
-        if moment.moving:
-            return 1.0 / moment.moving
-        return max(0.05, min(next_minute, moment.steady))
-
-    def _forecast_if_needed(self) -> Optional[Forecast]:
-        return self._forecast() if self.settings.temperature_seconds else None
-
-    def _turn(self, now, forecast) -> Optional[_Turn]:
-        """What has its turn now, or None when there is nothing to show at all."""
-        s = self.settings
-        turns = []
-        if s.clock_seconds:
-            turns.append(('clock', s.clock_seconds))
-        if s.temperature_seconds and forecast:
-            turns.append(('temperature', s.temperature_seconds))
-        if not turns:
-            return None
-        length = sum(seconds for _, seconds in turns)
-        if s.every_seconds > length:
-            # Counted from the first picture, so that a change of settings shows at once.
-            if self._started is None:
-                self._started = now
-            at = (now - self._started) % s.every_seconds
-            if at >= length:
-                return _Turn('away', 0.0, s.every_seconds - at)
-        elif len(turns) == 1:
-            return _Turn(turns[0][0], 1.0, 5.0)  # always there; a forecast may still arrive
-        else:
-            at = now % length
-        for what, seconds in turns:
-            if at < seconds:
-                break
-            at -= seconds
-        left = max(0.0, seconds - at)
-        fading = min(s.fade_seconds, 0.4 * seconds)  # a short turn is still fully visible for a while
-        fade = min(1.0, at / fading, left / fading) if fading else 1.0
-        return _Turn(what, fade * fade * (3 - 2 * fade), left if fade < 1 else left - fading)
-
-    def _moment(self, idle, now) -> Optional[_Moment]:
-        s = self.settings
+    def look(self, idle: bool, now: Optional[float] = None, wall: Optional[float] = None):
+        """(what to show now or None, seconds until that changes)."""
         if not self.shown(idle):
-            return None
-        forecast = self._forecast_if_needed()
-        turn = self._turn(now, forecast)
-        if turn is None or turn.what == 'away':
-            return None
+            return None, math.inf
+        s = self.settings
+        now = time.monotonic() if now is None else now
+        wall = time.time() if wall is None else wall
+        forecast = self._forecast() if s.temperature_seconds else None
+        visit = self._visit = self._current_visit(now, forecast)
+        at = now - visit.start
+        turn = next((turn for turn in visit.turns if at < turn.end), None)
+        if turn is None:
+            return None, visit.period - at
+        if turn.what == 'temperature' and not forecast:
+            return None, turn.end - at
         weather = 'none'
         if turn.what == 'temperature':
-            lines = ('%d\u00b0' % forecast.degrees,)
+            lines, steady = ('%d\u00b0' % forecast.degrees,), math.inf
             weather = weather_effect(forecast) if s.weather_effects else 'none'
         else:
-            lines = self._clock(now)
-        place = 'drift' if idle and s.drift_when_idle else s.place
-        moving = 15.0 if turn.fade < 1 or weather in ('rain', 'snow') else 4.0 if place == 'drift' or weather != 'none' else 0.0
-        return _Moment(lines, turn.fade, weather, place, moving, turn.left)
+            lines, steady = self._clock(wall), 60.0 - wall % 60.0
+        fading = self._fading(turn)
+        fade = min(1.0, (at - turn.begin) / fading, (turn.end - at) / fading) if fading else 1.0
+        moment = Moment(lines, fade * fade * (3 - 2 * fade), weather,
+                        'drift' if idle and s.drift_when_idle else s.place)
+        if fade < 1 or weather in ('rain', 'snow'):
+            return moment, 1 / 15
+        return moment, min(steady, turn.end - fading - at, 1 / 4 if moment.moves else math.inf)
 
-    def _clock(self, now):
-        when = time.localtime(now)
+    def _current_visit(self, now, forecast) -> _Visit:
+        visit = self._visit
+        if visit is None or not visit.turns:
+            return self._new_visit(now, forecast)
+        if visit.period < math.inf:
+            return self._new_visit(now - (now - visit.start) % visit.period, forecast) if now >= visit.start + visit.period else visit
+        turn = visit.turns[0]
+        if turn.what == 'temperature' and not forecast:
+            return self._new_visit(now, forecast)
+        if turn.what == 'clock' and forecast:  # it joins the clock, which is there already
+            return self._new_visit(max(visit.start, now - self._fading(_Turn('clock', 0, self.settings.clock_seconds))), forecast)
+        return visit
+
+    def _new_visit(self, start, forecast) -> _Visit:
+        s, turns, end = self.settings, [], 0.0
+        for what, seconds in (('clock', s.clock_seconds), ('temperature', s.temperature_seconds if forecast else 0)):
+            if seconds:
+                turns.append(_Turn(what, end, end + seconds))
+                end += seconds
+        if len(turns) == 1 and s.every_seconds <= end:
+            return _Visit(start, (_Turn(turns[0].what, 0.0, math.inf),), math.inf)
+        return _Visit(start, tuple(turns), max(s.every_seconds, end))
+
+    def _fading(self, turn) -> float:
+        return min(self.settings.fade_seconds, 0.4 * (turn.end - turn.begin))  # a short turn is still fully visible for a while
+
+    def _clock(self, wall):
+        when = time.localtime(wall)
         hour = '%02d' % when.tm_hour if self.settings.clock_hours == 24 else str(when.tm_hour % 12 or 12)
         minute = '%02d' % when.tm_min
         return ('%s:%s' % (hour, minute),) if self.settings.size == 'small' else (hour, minute)

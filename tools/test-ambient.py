@@ -22,7 +22,7 @@ from ambient import PLACES, SIZES, STYLES, Ambient, AmbientInfo, Forecast, Setti
 
 GRAY = Image.new('RGB', (64, 64), (110, 120, 130))
 SUNNY = Forecast(72, 'clear', True)
-START = 28 * 1000000  # a turn of the default 20 + 8 seconds begins here
+NOON = time.mktime((2026, 6, 1, 12, 0, 0, 0, 0, -1))
 
 
 CLOCK = {'small': ('20:48',), 'medium': ('20', '48'), 'large': ('20', '48')}
@@ -30,6 +30,10 @@ CLOCK = {'small': ('20:48',), 'medium': ('20', '48'), 'large': ('20', '48')}
 
 def info(forecast=SUNNY, **section):
     return AmbientInfo({'enabled': True, **section}, lambda: forecast)
+
+
+def at(ambient_info, now, idle=False, wall=NOON):
+    return ambient_info.look(idle, now, wall)[0]
 
 
 def changed(picture, original=GRAY):
@@ -53,6 +57,30 @@ class DrawingTests(unittest.TestCase):
             for size in SIZES:
                 low, high = Ambient(size=size).draw(picture, CLOCK[size]).convert('L').getextrema()
                 self.assertGreater(high - low, 60, (level, size))
+
+    def test_too_little_space_shows_nothing(self):
+        for size in SIZES:
+            for reserve in range(0, 70):
+                drawing = Ambient(size=size)
+                masks = drawing._placed(CLOCK[size], (64, 64), 'bottom_right', 0, reserve)
+                if masks is None:
+                    self.assertGreater(reserve, 28, size)
+                    self.assertIs(drawing.draw(GRAY, CLOCK[size], reserve=reserve), GRAY)
+                else:
+                    self.assertLessEqual(masks[0].getbbox()[3], 64 - reserve)
+
+    def test_color_glides_to_a_new_picture(self):
+        red, blue = Image.new('RGB', (64, 64), (200, 0, 0)), Image.new('RGB', (64, 64), (0, 0, 200))
+        drawing = Ambient()
+        drawing.draw(red, ('1',), now=100.0)
+        self.assertTrue(drawing.settled)
+        first = drawing._tint
+        drawing.draw(blue, ('1',), now=100.05)
+        self.assertEqual((drawing._tint, drawing.settled), (first, False))
+        for step in range(1, 40):
+            drawing.draw(blue, ('1',), now=100 + step / 4)
+        self.assertTrue(drawing.settled)
+        self.assertGreater(drawing._tint[2], drawing._tint[0] + 100)
 
     def test_the_rest_of_the_picture_is_untouched(self):
         drawn = Ambient(presence=1.0).draw(GRAY, ('10', '42'))
@@ -97,93 +125,126 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(read_settings(None), Settings())
         self.assertEqual(read_settings({'enabled': 3, 'style': 'neon', 'presence': 'high', 'clock_hours': 13,
                                         'drift_when_idle': 'yes', 'fade_seconds': float('nan')}), Settings())
-        got = read_settings({'enabled': True, 'style': ' Etched ', 'presence': 7, 'clock_seconds': 1, 'temperature_seconds': 0, 'fade_seconds': 99})
-        self.assertEqual((got.style, got.presence, got.clock_seconds, got.temperature_seconds, got.fade_seconds), ('etched', 1.0, 5.0, 0.0, 10.0))
+        got = read_settings({'enabled': True, 'style': ' Etched ', 'presence': 7, 'clock_seconds': 1, 'temperature_seconds': -3, 'fade_seconds': 99})
+        self.assertEqual((got.style, got.presence, got.clock_seconds, got.temperature_seconds, got.fade_seconds), ('etched', 1.0, 5.0, 4.0, 10.0))
+
+
+def timeline(ambient_info, seconds, before=lambda now: None):
+    """[(second, moment)] of every change, waiting between looks as the daemon does."""
+    now, changes = 0.0, []
+    while now < seconds:
+        before(now)
+        moment, wait = ambient_info.look(False, now, NOON + now)
+        if not changes or changes[-1][1] != moment:
+            changes.append((round(now, 2), moment))
+        now += max(0.02, min(1.0, wait))
+    return changes
+
+
+def begins(changes):
+    """[(second, 'clock', 'temperature' or None)] whenever that changes."""
+    seen = []
+    for second, moment in changes:
+        what = None if moment is None else 'temperature' if '\u00b0' in moment.lines[0] else 'clock'
+        if not seen or seen[-1][1] != what:
+            seen.append((round(second), what))
+    return seen
 
 
 class TurnTests(unittest.TestCase):
     def test_clock_and_temperature_take_turns(self):
+        both = info(weather_effects=False)
+        self.assertEqual(begins(timeline(both, 60)), [(0, 'clock'), (20, 'temperature'), (28, 'clock'), (48, 'temperature'), (56, 'clock')])
         both = info()
-        clock, temperature = both._moment(True, START + 10), both._moment(True, START + 24)
-        self.assertEqual((len(clock.lines), clock.weather, clock.fade), (2, 'none', 1.0))
-        self.assertEqual((temperature.lines, temperature.weather, temperature.fade), (('72\u00b0',), 'sun', 1.0))
-        self.assertEqual(both._moment(True, START + 20).fade, 0.0)
+        for second, fade in ((0, 0.0), (10, 1.0), (20, 0.0), (24, 1.0), (28, 0.0)):
+            self.assertEqual(at(both, second).fade, fade)
+        self.assertEqual((at(both, 52).lines, at(both, 52).weather), (('72\u00b0',), 'sun'))
 
     def test_comes_and_goes(self):
+        for left_out, visit in (({}, [(0, 'clock'), (20, 'temperature'), (28, None)]),
+                                ({'temperature_seconds': 0}, [(0, 'clock'), (20, None)]),
+                                ({'clock_seconds': 0}, [(0, 'temperature'), (8, None)])):
+            got = begins(timeline(info(every_seconds=60, weather_effects=False, **left_out), 119))
+            self.assertEqual(got, visit + [(second + 60, what) for second, what in visit])
         visits = info(every_seconds=60)
-        seen = {}
-        for tenth in range(0, 1300):
-            moment = visits._moment(False, START + 7 + tenth / 10)  # a visit begins with the first picture
-            seen[tenth / 10] = (len(moment.lines), round(moment.fade, 2)) if moment else None
-        self.assertEqual((seen[0], seen[10], seen[20], seen[24]), ((2, 0.0), (2, 1.0), (1, 0.0), (1, 1.0)))
-        self.assertEqual((seen[28], seen[59.9], seen[60], seen[70]), (None, None, (2, 0.0), (2, 1.0)))
-        self.assertLess(seen[27.9][1], 0.05)  # gone before it is taken away
-        self.assertIs(visits.draw(GRAY, False, now=START + 7 + 40), GRAY)
-
-    def test_a_still_picture_wakes_up_for_the_next_visit(self):
-        for left_out, length in (({}, 28), ({'temperature_seconds': 0}, 20), ({'clock_seconds': 0}, 8)):
-            visits, now, frames = info(every_seconds=60, **left_out), float(START), 0
-            visible = []
-            while now < START + 130:
-                visible.append((now - START, visits._moment(False, now) is not None))
-                now += min(1.0, visits.still_until(False, now))  # as the daemon does
-                frames += 1
-            starts = [b[0] for a, b in zip(visible, visible[1:]) if b[1] and not a[1]]
-            ends = [b[0] for a, b in zip(visible, visible[1:]) if a[1] and not b[1]]
-            self.assertAlmostEqual(starts[0], 60, delta=0.2)
-            self.assertAlmostEqual(ends[0], length, delta=0.2)
-            self.assertLess(frames, 1000, left_out)
+        at(visits, 0)
+        self.assertLess(at(visits, 27.9).fade, 0.05)  # gone before it is taken away
 
     def test_a_visit_longer_than_the_interval_never_leaves(self):
-        for second in range(0, 200):
-            self.assertIsNotNone(info(every_seconds=28)._moment(False, START + second))
+        self.assertNotIn(None, [moment for _, moment in timeline(info(every_seconds=28), 200)])
+
+    def test_changes_at_once_without_a_fade(self):
+        changes = timeline(info(fade_seconds=0, weather_effects=False), 59)
+        self.assertEqual([second for second, _ in changes], [0, 20, 28, 48, 56])
+
+    def test_a_still_clock_only_changes_with_the_minute(self):
+        changes = [second for second, _ in timeline(info(temperature_seconds=0, fade_seconds=0), 200)]
+        self.assertEqual(changes, [0, 60, 120, 180])
 
     def test_a_long_fade_still_shows_everything(self):
         slow = info(clock_seconds=0, every_seconds=60, fade_seconds=10)
-        slow._moment(False, START)
-        self.assertEqual(slow._moment(False, START + 4).fade, 1.0)
+        at(slow, 0)
+        self.assertEqual(at(slow, 4).fade, 1.0)
+
+    def test_finding_the_time_does_not_disturb_the_visit(self):
+        visits = info(every_seconds=60)
+        at(visits, 0, wall=0)
+        self.assertEqual(at(visits, 10, wall=NOON), ambient.Moment(('12', '00'), 1.0, 'none', 'bottom_right'))
+        self.assertIsNone(at(visits, 30, wall=5))
+        self.assertIsNotNone(at(visits, 61, wall=NOON))
+
+    def test_weather_joins_and_leaves_without_a_jump(self):
+        weather = [None]
+        joined = AmbientInfo({'enabled': True, 'weather_effects': False}, lambda: weather[0])
+        self.assertEqual({at(joined, second).lines for second in range(2, 100)}, {('12', '00')})
+        weather[0] = SUNNY
+        self.assertEqual(at(joined, 100).fade, 1.0)  # the clock stays as it is, and the turns begin
+        self.assertEqual(at(joined, 122).lines, ('72\u00b0',))
+        weather[0] = None
+        self.assertIsNone(at(joined, 123))  # old weather is not shown
+        self.assertEqual({len(at(joined, second).lines) for second in range(128, 200)}, {2})
+
+    def test_weather_waits_for_the_next_visit(self):
+        weather = [None]
+        visits = AmbientInfo({'enabled': True, 'every_seconds': 60}, lambda: weather[0])
+        self.assertIsNotNone(at(visits, 0))
+        self.assertIsNone(at(visits, 23))
+        weather[0] = SUNNY
+        self.assertIsNone(at(visits, 24))
+        self.assertEqual(len(at(visits, 65).lines), 2)
+        self.assertEqual(at(visits, 84).lines, ('72\u00b0',))
 
     def test_no_temperature_until_the_weather_is_known(self):
-        self.assertEqual(len(info(None)._moment(True, START + 24).lines), 2)
-        self.assertIsNone(info(None, clock_seconds=0)._moment(True, START))
-        self.assertIs(info(None, clock_seconds=0).draw(GRAY, True, now=START), GRAY)
+        self.assertIsNone(at(info(None, clock_seconds=0), 0))
 
     def test_clock_alone_never_asks_for_the_weather(self):
-        AmbientInfo({'enabled': True, 'temperature_seconds': 0}, lambda: self.fail('asked'))._moment(True, START)
+        at(AmbientInfo({'enabled': True, 'temperature_seconds': 0}, lambda: self.fail('asked')), 0)
 
-    def test_both_left_out_shows_nothing(self):
-        nothing = info(clock_seconds=0, temperature_seconds=0)
-        self.assertIs(nothing.draw(GRAY, True, now=START), GRAY)
-        self.assertGreater(nothing.still_until(True, START), 1)
-
-    def test_off_and_idle_only(self):
-        self.assertIs(AmbientInfo().draw(GRAY, True), GRAY)
-        self.assertIs(info(when='idle').draw(GRAY, False, now=START + 5), GRAY)
-        self.assertIsNotNone(changed(info(when='idle').draw(GRAY, True, now=START + 5)))
+    def test_nothing_to_show(self):
+        for nothing in (info(clock_seconds=0, temperature_seconds=0), AmbientInfo(), info(when='idle')):
+            self.assertIsNone(at(nothing, 0))
+            self.assertIs(nothing.draw(GRAY, None), GRAY)
+        self.assertIsNotNone(at(info(when='idle'), 0, idle=True))
 
     def test_drifts_only_when_idle(self):
-        self.assertEqual(info()._moment(True, START + 5).place, 'drift')
-        self.assertEqual(info()._moment(False, START + 5).place, 'bottom_right')
-        self.assertEqual(info(drift_when_idle=False)._moment(True, START + 5).place, 'bottom_right')
+        self.assertEqual(at(info(), 5, idle=True).place, 'drift')
+        self.assertEqual(at(info(), 5).place, 'bottom_right')
+        self.assertEqual(at(info(drift_when_idle=False), 5, idle=True).place, 'bottom_right')
 
     def test_clock_formats(self):
-        midnight = time.mktime((2026, 1, 1, 0, 5, 0, 0, 1, -1))
-        self.assertEqual(info(temperature_seconds=0)._moment(True, midnight).lines, ('12', '05'))
-        self.assertEqual(info(temperature_seconds=0, size='small', clock_hours=24)._moment(True, midnight).lines, ('00:05',))
-
-    def test_a_still_picture_waits_for_the_next_change(self):
-        minute = 60.0 * 1000000
-        self.assertAlmostEqual(info(temperature_seconds=0).still_until(False, minute + 58), 2.0)
-        self.assertAlmostEqual(info(temperature_seconds=0).still_until(True, minute), 0.25)
-        for second in range(0, 280):
-            self.assertGreater(info().still_until(False, START + second / 10), 0.04)
+        midnight = time.mktime((2026, 1, 2, 0, 5, 0, 0, 0, -1))
+        self.assertEqual(at(info(), 0, wall=midnight).lines, ('12', '05'))
+        self.assertEqual(at(info(size='small', clock_hours=24), 0, wall=midnight).lines, ('00:05',))
 
     def test_weather_effects(self):
         for forecast, effect in ((SUNNY, 'sun'), (Forecast(50, 'clear', False), 'moon'), (Forecast(50, 'fog'), 'none'),
                                  (Forecast(50, 'storm'), 'rain'), (Forecast(20, 'snow'), 'snow')):
-            self.assertEqual(ambient.weather_effect(forecast), effect)
-            info(forecast).draw(GRAY, True, now=START + 24)
-        self.assertEqual(info(weather_effects=False)._moment(True, START + 24).weather, 'none')
+            for size in SIZES:
+                shown = info(forecast, clock_seconds=0, size=size, fade_seconds=0)
+                moment = at(shown, 0)
+                self.assertEqual(moment.weather, effect)
+                self.assertIsNotNone(changed(shown.draw(GRAY, moment, now=0)))
+        self.assertEqual(at(info(clock_seconds=0, weather_effects=False), 0).weather, 'none')
 
 
 def load(name, path, stubs):
@@ -226,8 +287,7 @@ class DaemonTests(unittest.TestCase):
             SetImage=lambda image, *a, **k: self.sent.append(image.copy()), Clear=lambda: None)
 
     def set(self, **section):
-        self.app._cfg['ambient'] = {'enabled': True, **section}
-        self.app._ambient = self.app._new_ambient()
+        self.app._configure_locked({**self.app._cfg, 'ambient': {'enabled': True, 'fade_seconds': 0, **section}})
 
     def test_drawn_on_art_and_idle_but_not_on_the_weather_screen(self):
         plain = GRAY.point(self.display._gamma_lut)
@@ -241,12 +301,38 @@ class DaemonTests(unittest.TestCase):
         self.display.show_image(GRAY)
         self.assertIsNone(changed(self.sent[-1], plain))
 
-    def test_redrawing_does_not_pile_up(self):
-        self.display.show_image(GRAY)
-        for _ in range(3):
-            self.app._ambient_step_locked()
-        self.assertEqual(self.display._current_image.tobytes(), GRAY.tobytes())
-        self.assertEqual(len(self.sent), 4)
+    def step(self, now):
+        with patch.object(ambient.time, 'monotonic', lambda: now), patch.object(ambient.time, 'time', lambda: NOON + now):
+            return self.app._ambient_step_locked()
+
+    def test_a_still_picture_is_sent_again_only_for_a_new_minute(self):
+        with patch.object(ambient.time, 'monotonic', lambda: 0.0), patch.object(ambient.time, 'time', lambda: NOON):
+            self.display.show_image(GRAY)
+        self.assertEqual([self.step(now) for now in range(0, 60)], [1.0] * 60)
+        self.assertEqual(len(self.sent), 1)
+        self.step(60)
+        self.assertEqual(len(self.sent), 2)
+        self.app._cfg['overlays']['progress_bar_height'] = 3
+        self.app._last_state = {'status': 'play'}  # the progress bar needs space
+        self.step(61)
+        self.assertEqual(len(self.sent), 3)
+        self.assertEqual(self.display._current_image.tobytes(), GRAY.tobytes())  # nothing piles up
+
+    def test_a_drifting_clock_keeps_moving(self):
+        with patch.object(ambient.time, 'monotonic', lambda: 0.0):
+            self.display.show_screensaver_frame(GRAY)
+        self.assertEqual(self.step(1), 0.25)
+        self.assertEqual(len(self.sent), 2)
+
+    def test_unrelated_settings_leave_the_clock_alone(self):
+        before = self.app._ambient
+        self.app._configure_locked({**self.app._cfg, 'display': {'brightness': 5}})
+        self.assertIs(self.app._ambient, before)
+        self.app._ambient_weather = object()
+        self.app._configure_locked({**self.app._cfg, 'weather': {'latitude': 1}})
+        self.assertIsNone(self.app._ambient_weather)
+        self.set(size='small')
+        self.assertIsNot(self.app._ambient, before)
 
     def test_no_redraw_when_dark_off_or_moving_by_itself(self):
         self.app._ambient_step_locked()
@@ -258,8 +344,10 @@ class DaemonTests(unittest.TestCase):
         self.app._ambient_step_locked()
         self.display.show_image(GRAY)
         self.set(enabled=False)
-        self.app._ambient_step_locked()
-        self.assertEqual(len(self.sent), 2)
+        for _ in range(3):
+            self.app._ambient_step_locked()
+        self.assertEqual(len(self.sent), 3)  # once more, to take the clock away
+        self.assertIsNone(changed(self.sent[-1], GRAY.point(self.display._gamma_lut)))
 
     def test_sample_weather_is_never_shown(self):
         self.app._cfg['weather'] = {'source': 'mock'}
@@ -267,12 +355,11 @@ class DaemonTests(unittest.TestCase):
 
     def test_live_weather_must_be_recent(self):
         service = MagicMock()
-        service.snapshot.return_value = types.SimpleNamespace(temperature=41, condition='rain', is_day=False)
+        service.recent.return_value = types.SimpleNamespace(temperature=41, condition='rain', is_day=False)
         self.app._cfg['weather'] = {'source': 'open_meteo'}
         self.app._ambient_weather = types.SimpleNamespace(service=service)
-        service.is_recent.return_value = True
         self.assertEqual(self.app._ambient_forecast(), Forecast(41, 'rain', False))
-        service.is_recent.return_value = False
+        service.recent.return_value = None
         self.assertIsNone(self.app._ambient_forecast())
 
     def test_rows_reserved_only_for_music(self):

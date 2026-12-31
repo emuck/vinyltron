@@ -890,6 +890,9 @@ HTML = """<!doctype html>
       setTimeout(() => { $('copyAmbient').textContent = 'Copy [ambient] Settings'; }, 1000);
     });
     for (const input of ambientInputs) input.addEventListener('change', updateToml);
+    const styleForSize = () => { $('amb_style').disabled = $('amb_size').value === 'small'; };  // small has its own
+    $('amb_size').addEventListener('change', styleForSize);
+    styleForSize();
     for (const input of [engine, palette, fps, resetSeconds, density, antCount, stepsPerFrame, pointsPerFrame, fade, rotationSpeed, feed, kill, gridScale, freqA, freqB, driftSpeed, weatherCondition, weatherNight, moonPhase, secondaryMetric, seed, ...globeInputs]) {
       input.addEventListener('change', async () => {
         if (input === engine) {
@@ -943,7 +946,8 @@ class EngineRegistry:
         self._engine = None
         self._ambient_key = None
         self._ambient = None
-        self._started = time.time()
+        self._ambient_now = 0.0
+        self._ambient_at = time.monotonic()
 
     def _with_ambient(self, img, params):
         if params['engine'] == 'weather':  # the weather screen has its own temperature
@@ -954,8 +958,11 @@ class EngineRegistry:
             self._ambient_key = key
             forecast = Forecast(DEGREES[weather], weather, not params['sim_night']) if weather in DEGREES else None
             self._ambient = AmbientInfo(dict(params['ambient']), lambda: forecast)
-        now = self._started + (time.time() - self._started) * params['sim_faster']
-        return self._ambient.draw(img, idle=not params['sim_playing'], now=now)
+        at = time.monotonic()
+        self._ambient_now += (at - self._ambient_at) * params['sim_faster']
+        self._ambient_at = at
+        moment, _ = self._ambient.look(not params['sim_playing'], self._ambient_now)
+        return self._ambient.draw(img, moment, now=self._ambient_now)
 
     def frame(self, params):
         with self._lock:

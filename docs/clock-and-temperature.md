@@ -84,6 +84,8 @@ survive plugin updates and saves on the settings page. The page changes only its
 | `presence` | 0.1 to 1.0 | 0.7 | How strongly it shows |
 | `weather_effects` | `true`, `false` | `true` | Sun, moonlight, rain or snow with the temperature |
 
+With only one of the two showing, and `every_seconds = 0`, it stays for good and its length does not matter.
+
 \* Also on the settings page. A missing or misspelled value uses the default, and a number outside its
 range is brought into it.
 
