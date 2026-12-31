@@ -2,7 +2,7 @@
     "name": "vinyltron",
     "version": "0.5.0-rc5",
     "description": "64×64 HUB75 LED matrix album art display for Volumio",
-    "main": "index.js",
+    "main": "main.js",
     "scripts": {},
     "engines": {
         "node": ">=20",

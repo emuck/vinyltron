@@ -29,7 +29,7 @@ jobs:
           python3 -m json.tool plugin/config.json > /dev/null
 
       - name: Validate plugin JS syntax
-        run: node -c plugin/index.js && node -c plugin/settings.js
+        run: node -c plugin/index.js && node -c plugin/settings.js && node -c plugin/main.js
 
       - name: Mixed rotation scheduler checks
         run: |
