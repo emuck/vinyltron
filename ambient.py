@@ -329,7 +329,8 @@ class Settings(NamedTuple):
     when: str = 'always'
     style: str = 'glass'
     size: str = 'medium'
-    place: str = 'drift'
+    place: str = 'bottom_right'
+    drift_when_idle: bool = True
     presence: float = 0.7
     weather_effects: bool = True
     clock_hours: int = 12
@@ -340,7 +341,7 @@ class Settings(NamedTuple):
 
 
 _CHOICES = {'when': ('always', 'idle'), 'style': STYLES,
-            'size': tuple(SIZES), 'place': ('drift',) + PLACES, 'clock_hours': (12, 24)}
+            'size': tuple(SIZES), 'place': PLACES, 'clock_hours': (12, 24)}
 _RANGES = {'presence': (0.1, 1.0), 'every_seconds': (0.0, 86400.0), 'clock_seconds': (5.0, 3600.0), 'temperature_seconds': (4.0, 3600.0),
            'fade_seconds': (0.0, 10.0)}
 _MAY_BE_ZERO = ('clock_seconds', 'temperature_seconds')  # 0: not shown at all
@@ -451,7 +452,7 @@ class AmbientInfo:
         fading = self._fading(turn)
         fade = min(1.0, (at - turn.begin) / fading, (turn.end - at) / fading) if fading else 1.0
         moment = Moment(lines, fade * fade * (3 - 2 * fade), weather,
-                        'bottom_right' if s.place == 'drift' and not idle else s.place)  # album art is not wandered over
+                        'drift' if idle and s.drift_when_idle else s.place)
         if fade < 1 or weather in ('rain', 'snow'):
             return moment, 1 / 15
         return moment, min(steady, turn.end - fading - at, 1 / 4 if moment.moves else math.inf)

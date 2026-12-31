@@ -138,7 +138,7 @@ class SettingsTests(unittest.TestCase):
     def test_bad_values_fall_back_or_are_brought_into_range(self):
         self.assertEqual(read_settings(None), Settings())
         self.assertEqual(read_settings({'enabled': 3, 'style': 'neon', 'presence': 'high', 'clock_hours': 13,
-                                        'place': 'middle', 'weather_effects': 'yes', 'fade_seconds': float('nan')}), Settings())
+                                        'drift_when_idle': 'yes', 'fade_seconds': float('nan')}), Settings())
         got = read_settings({'enabled': True, 'style': ' Etched ', 'presence': 7, 'clock_seconds': 1, 'temperature_seconds': -3, 'fade_seconds': 99})
         self.assertEqual((got.style, got.presence, got.clock_seconds, got.temperature_seconds, got.fade_seconds), ('etched', 1.0, 5.0, 4.0, 10.0))
 
@@ -240,11 +240,10 @@ class TurnTests(unittest.TestCase):
             self.assertIs(nothing.draw(GRAY, None), GRAY)
         self.assertIsNotNone(at(info(when='idle'), 0, idle=True))
 
-    def test_drifts_only_when_idle_and_a_corner_is_kept(self):
+    def test_drifts_only_when_idle(self):
         self.assertEqual(at(info(), 5, idle=True).place, 'drift')
         self.assertEqual(at(info(), 5).place, 'bottom_right')
-        for corner in PLACES:
-            self.assertEqual({at(info(place=corner), 5, idle=idle).place for idle in (True, False)}, {corner})
+        self.assertEqual(at(info(drift_when_idle=False), 5, idle=True).place, 'bottom_right')
 
     def test_clock_formats(self):
         midnight = time.mktime((2026, 1, 2, 0, 5, 0, 0, 0, -1))

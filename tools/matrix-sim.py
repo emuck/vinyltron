@@ -221,13 +221,17 @@ HTML = """<!doctype html>
       <option value="small">Small</option>
       <option value="large">Large</option>
     </select>
-    <label for="amb_place">Place</label>
+    <label for="amb_place">Place, When Not Drifting</label>
     <select id="amb_place" class="ambient">
-      <option value="drift">Drift (bottom right with music)</option>
       <option value="bottom_right">Bottom right</option>
       <option value="bottom_left">Bottom left</option>
       <option value="top_right">Top right</option>
       <option value="top_left">Top left</option>
+    </select>
+    <label for="amb_drift_when_idle">Drift When Idle</label>
+    <select id="amb_drift_when_idle" class="ambient">
+      <option value="true">Yes</option>
+      <option value="false">No</option>
     </select>
     <label for="amb_presence">Presence</label>
     <select id="amb_presence" class="ambient">

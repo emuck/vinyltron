@@ -79,7 +79,8 @@ survive plugin updates and saves on the settings page. The page changes only its
 | `clock_hours` * | `12`, `24` | `12` | Clock format |
 | `when` | `always`, `idle` | `always` | `idle` leaves album art alone |
 | `style` | `glass`, `etched`, `outline` | `glass` | How the numerals are drawn |
-| `place` | `drift`, `top_left`, `top_right`, `bottom_left`, `bottom_right` | `drift` | `drift` wanders over the idle display and stays bottom right over album art. A corner is kept everywhere. |
+| `place` | `top_left`, `top_right`, `bottom_left`, `bottom_right` | `bottom_right` | Corner |
+| `drift_when_idle` | `true`, `false` | `true` | Wander over the idle display; `false` stays in the corner |
 | `presence` | 0.1 to 1.0 | 0.7 | How strongly it shows |
 | `weather_effects` | `true`, `false` | `true` | Sun, moonlight, rain or snow with the temperature |
 

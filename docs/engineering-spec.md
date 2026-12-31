@@ -280,7 +280,8 @@ clock_hours = 12           # 12 | 24
 when = "always"            # always | idle (leaves album art alone)
 style = "glass"            # glass | etched | outline
 size = "medium"            # large | medium (hours above minutes) | small (one line)
-place = "drift"            # drift (over the idle display; bottom right over album art) | top_left | top_right | bottom_left | bottom_right
+place = "bottom_right"     # top_left | top_right | bottom_left | bottom_right
+drift_when_idle = true     # wander slowly over the idle display instead of staying in place
 presence = 0.7             # how strongly it shows, 0.1-1.0
 weather_effects = true     # sun, moonlight, rain or snow while the temperature shows
 ```
