@@ -11,12 +11,14 @@ from urllib.parse import parse_qs, urlparse
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT_DIR)
 
+from ambient import Ambient, Turns, clock_lines  # noqa: E402
 from screensavers import BriansBrain, BRIANS_BRAIN_PALETTES, ChaosGame, Globe, GravityBallet, GrayScott, LangtonsAnt, Lissajous, RadarGarden, RainOnGlass  # noqa: E402
 from weather import MockWeatherRenderer  # noqa: E402
 
 
 WIDTH = 64
 HEIGHT = 64
+PICTURES = {'boat': 'assets/idle.png', 'photo': 'tools/fixtures/places-sample/photos/photo_03.png'}
 # Chosen in the page by name, so requests cannot point at arbitrary folders.
 GLOBE_DATA = {'sample': os.path.join(ROOT_DIR, 'tools', 'fixtures', 'places-sample'), 'none': ''}
 GLOBE_PARAMS = ('spin_seconds', 'graticule_degrees', 'supersample', 'borders',
@@ -151,6 +153,51 @@ HTML = """<!doctype html>
   <aside>
     <h1>Vinyltron Matrix Simulator</h1>
     <p class="sub">64x64 RGB handoff preview</p>
+
+    <h1>Ambient Info</h1>
+    <label for="amb_show">Show</label>
+    <select id="amb_show" class="ambient">
+      <option value="both">Clock and temperature</option>
+      <option value="clock">Clock</option>
+      <option value="temperature">Temperature</option>
+      <option value="off">Off</option>
+    </select>
+    <label for="amb_style">Style</label>
+    <select id="amb_style" class="ambient">
+      <option value="glass">Glass</option>
+      <option value="etched">Etched</option>
+      <option value="outline">Outline</option>
+    </select>
+    <label for="amb_layout">Size</label>
+    <select id="amb_layout" class="ambient">
+      <option value="quarter">Quarter of the panel</option>
+      <option value="half">Across the panel</option>
+      <option value="corner">Small</option>
+    </select>
+    <label for="amb_place">Place</label>
+    <select id="amb_place" class="ambient">
+      <option value="bottom_right">Bottom right</option>
+      <option value="bottom_left">Bottom left</option>
+      <option value="top_right">Top right</option>
+      <option value="top_left">Top left</option>
+      <option value="drift">Drifting</option>
+      <option value="drift_fast">Drifting, 20x faster (testing)</option>
+    </select>
+    <label for="amb_presence">Presence</label>
+    <select id="amb_presence" class="ambient">
+      <option value="0.35">Whisper</option>
+      <option value="0.7" selected="selected">Normal</option>
+      <option value="1.0">Strong</option>
+    </select>
+    <label for="amb_weather">Weather In The Air</label>
+    <select id="amb_weather" class="ambient">
+      <option value="none">None</option>
+      <option value="snow">Snow</option>
+      <option value="rain">Rain</option>
+      <option value="sun">Sun</option>
+      <option value="moon">Moon</option>
+    </select>
+    <h1 style="margin-top:24px">Picture</h1>
 
     <label for="engine">Engine</label>
     <select id="engine"></select>
@@ -486,10 +533,11 @@ HTML = """<!doctype html>
     const status = $('status');
 
     const globeInputs = Array.from(document.querySelectorAll('select.globe'));
+    const ambientInputs = Array.from(document.querySelectorAll('select.ambient'));
 
     function qs() {
       return new URLSearchParams({
-        ...Object.fromEntries(globeInputs.map((input) => [input.id, input.value])),
+        ...Object.fromEntries([...globeInputs, ...ambientInputs].map((input) => [input.id, input.value])),
         engine: engine.value,
         palette: palette.value,
         fps: fps.value,
@@ -761,6 +809,7 @@ HTML = """<!doctype html>
             palette.value = 'cyan_amber';
             fps.value = '6';
           }
+          if (engine.value === 'boat' || engine.value === 'photo') fps.value = '15';
         }
         updateLabels();
         await resetEngine();
@@ -768,6 +817,7 @@ HTML = """<!doctype html>
       input.addEventListener('input', updateLabels);
     }
 
+    // Ambient changes never restart the picture underneath.
     loadMeta();
   </script>
 </body>
@@ -779,12 +829,45 @@ def labelize(value):
     return value.replace('_', ' ').title().replace('Brians', "Brian's")
 
 
+AMBIENT_PARAMS = ('amb_show', 'amb_style', 'amb_layout', 'amb_place', 'amb_presence', 'amb_weather')
+
+
+class Picture:
+    """A still picture, standing in for album art or an idle photo."""
+
+    def __init__(self, path):
+        from PIL import Image
+        with Image.open(os.path.join(ROOT_DIR, path)) as image:
+            self._image = image.convert('RGB').resize((WIDTH, HEIGHT), Image.LANCZOS)
+
+    def frame(self):
+        return self._image.copy()
+
+
 class EngineRegistry:
     def __init__(self):
         self._lock = threading.Lock()
         self._engine_id = None
         self._params = None
         self._engine = None
+        self._ambient_key = None
+        self._ambient = None
+
+    def _with_ambient(self, img, params):
+        show = params['amb_show']
+        if show == 'off':
+            return img
+        fast = params['amb_place'] == 'drift_fast'
+        key = tuple(params[name] for name in AMBIENT_PARAMS)
+        if key != self._ambient_key:
+            self._ambient_key = key
+            self._ambient = Ambient(params['amb_style'], params['amb_layout'], 'drift' if fast else params['amb_place'],
+                                    params['amb_presence'], params['amb_weather'])
+        now = time.time()
+        turns = Turns(clock=show in ('both', 'clock'), temperature=show in ('both', 'temperature'))
+        degrees = {'snow': 28, 'rain': 61, 'moon': 54}.get(params['amb_weather'], 72)  # made up
+        lines, fade, _ = turns.at(now, clock_lines(time.localtime(now), params['amb_layout']), ('%d\u00b0' % degrees,))
+        return self._ambient.draw(img, lines, now * (20 if fast else 1), fade)
 
     def frame(self, params):
         with self._lock:
@@ -793,7 +876,7 @@ class EngineRegistry:
                 self._engine = self._new_engine(params)
                 self._params = key
             img = self._engine.frame()
-            return img.tobytes()
+            return self._with_ambient(img, params).convert('RGB').tobytes()
 
     def reset(self, params):
         with self._lock:
@@ -824,6 +907,8 @@ class EngineRegistry:
         ) + tuple(params[name] for name in GLOBE_PARAMS)
 
     def _new_engine(self, params):
+        if params['engine'] in PICTURES:
+            return Picture(PICTURES[params['engine']])
         if params['engine'] == 'langtons_ant':
             return LangtonsAnt(
                 WIDTH,
@@ -962,7 +1047,18 @@ def request_params(query):
     def flag(name, default):
         return values.get(name, [default])[0] == '1'
 
+    try:
+        amb_presence = float(values.get('amb_presence', ['0.7'])[0])
+    except ValueError:
+        amb_presence = 0.7
+
     return {
+        'amb_show': values.get('amb_show', ['off'])[0],
+        'amb_style': values.get('amb_style', ['glass'])[0],
+        'amb_layout': values.get('amb_layout', ['quarter'])[0],
+        'amb_place': values.get('amb_place', ['bottom_right'])[0],
+        'amb_presence': amb_presence,
+        'amb_weather': values.get('amb_weather', ['none'])[0],
         # The Globe engine clamps these itself.
         'spin_seconds': values.get('spin_seconds', ['60'])[0],
         'graticule_degrees': values.get('graticule_degrees', ['30'])[0],
@@ -1011,6 +1107,8 @@ class Handler(BaseHTTPRequestHandler):
                 'width': WIDTH,
                 'height': HEIGHT,
                 'engines': [
+                    {'id': 'boat', 'label': 'Idle picture (still)'},
+                    {'id': 'photo', 'label': 'Sample photo (still)'},
                     {'id': 'brians_brain', 'label': "Brian's Brain"},
                     {'id': 'langtons_ant', 'label': "Langton's Ant"},
                     {'id': 'chaos_game', 'label': "Chaos Game"},
