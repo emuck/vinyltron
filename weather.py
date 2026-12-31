@@ -193,6 +193,11 @@ class WeatherService:
         with self._lock:
             return self._data
 
+    def is_recent(self, seconds: float = 3 * 3600) -> bool:
+        """Whether the last forecast is fresh enough to be called the weather now."""
+        with self._lock:
+            return self._data is not None and time.monotonic() - self._last_success < seconds
+
     def last_error(self) -> str:
         with self._lock:
             return self._last_error

@@ -124,6 +124,21 @@ scroll_offset = 2          # pixels above the bottom edge or progress bar
 scroll_pause_seconds = 20  # rest between passes; 0 repeats continuously
 scroll_speed = "medium"    # slow | medium | fast
 
+[ambient]
+# Clock and temperature drawn into the picture. Every option is explained in docs/clock-and-temperature.md
+show = "off"               # off | clock | temperature | both (they take turns)
+when = "always"            # always | idle (leaves album art alone)
+style = "glass"            # glass | etched | outline
+size = "large"             # large (hours above minutes) | wide (one line) | small
+place = "bottom_right"     # top_left | top_right | bottom_left | bottom_right
+drift_when_idle = true     # wander slowly over the idle display instead of staying in place
+presence = 0.7             # how strongly it shows, 0.1-1.0
+weather_effects = true     # sun, moonlight, rain or snow while the temperature shows
+clock_hours = 12           # 12 | 24
+clock_seconds = 20         # length of each turn with show = "both"
+temperature_seconds = 8
+fade_seconds = 1.2         # 0-2
+
 [photo_manager]
 # Limits for photos sent to the Photo Manager. They keep a big upload from using up the Pi's
 # memory; the values shown are the cautious defaults, used when this section is missing.

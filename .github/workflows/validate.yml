@@ -46,6 +46,7 @@ jobs:
           python3 tools/test-radio-display.py
           python3 tools/test-scroll.py
           python3 tools/test-weather.py
+          python3 tools/test-ambient.py
 
       - name: Globe screensaver checks
         run: |

@@ -50,6 +50,9 @@ The raw frame endpoint returns exactly:
 
 ## Current Controls
 
+- **Clock and Temperature**: every `[ambient]` setting, with **Copy [ambient] Settings**. The controls
+  under **Pretend** set the weather, time of day and playback for the preview only. See
+  [Clock and temperature](clock-and-temperature.md#try-every-option).
 - **Engine**: `Brian's Brain`, `Langton's Ant`, `Chaos Game`, `Reaction-Diffusion`,
   `Lissajous`, `Gravity Ballet`, `Rain on Glass`, `Radar Garden`, `Globe`, or `Weather`
 - **Palette**: color pair or gradient used by the selected engine

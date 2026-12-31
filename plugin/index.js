@@ -174,6 +174,13 @@ ControllerVinyltron.prototype.getUIConfig = function() {
             }
         });
 
+        var ambient = self._ambientSettings(function(key) { return self.config.get(key); });
+        var ambient_section = s.filter(function(section) { return section.id === 'section_ambient'; })[0];
+        ambient_section.content.forEach(function(item) {
+            var value = String(ambient[item.id]);
+            item.value = item.options.filter(function(o) { return o.value === value; })[0];
+        });
+
         var fallback_mode = self._validFallbackMode(self.config.get('fallback_mode') || 'single');
         var fallback_image_folder = self.config.get('fallback_image_folder') || DEFAULT_IDLE_FOLDER;
         var fallback_selected_image = self.config.get('fallback_selected_image') || '';
@@ -347,6 +354,10 @@ ControllerVinyltron.prototype._syncVConfFromToml = function() {
             ['overlays', 'scroll_offset', 'scroll_offset', 'number'],
             ['overlays', 'scroll_pause_seconds', 'scroll_pause_seconds', 'number'],
             ['overlays', 'scroll_speed', 'scroll_speed', 'string'],
+            ['ambient', 'show', 'ambient_show', 'string'],
+            ['ambient', 'style', 'ambient_style', 'string'],
+            ['ambient', 'place', 'ambient_place', 'string'],
+            ['ambient', 'clock_hours', 'ambient_clock_hours', 'number'],
             ['schedule', 'enabled', 'schedule_enabled', 'boolean'],
             ['schedule', 'on_time', 'schedule_on_time', 'string'],
             ['schedule', 'off_time', 'schedule_off_time', 'string']
@@ -682,6 +693,35 @@ ControllerVinyltron.prototype.saveScroll = function(data) {
     self.logger.info('Vinyltron: saving scrolling info settings: ' + JSON.stringify(settings));
     self._patchConfigToml(settings);
     self._service('reload', 'scrolling info settings save');
+
+    return libQ.resolve();
+};
+
+// Clock and temperature settings on the page; the rest of [ambient] is only in config.toml
+ControllerVinyltron.prototype._ambientSettings = function(read) {
+    var choice = function(key, allowed) {
+        var value = read(key);
+        value = String(value && value.value !== undefined ? value.value : value);
+        return allowed.indexOf(value) === -1 ? allowed[0] : value;
+    };
+    return {
+        ambient_show: choice('ambient_show', ['off', 'clock', 'temperature', 'both']),
+        ambient_style: choice('ambient_style', ['glass', 'etched', 'outline']),
+        ambient_place: choice('ambient_place', ['bottom_right', 'bottom_left', 'top_right', 'top_left']),
+        ambient_clock_hours: parseInt(choice('ambient_clock_hours', ['12', '24']), 10)
+    };
+};
+
+// Save clock and temperature settings — hot via SIGHUP, no restart needed
+ControllerVinyltron.prototype.saveAmbient = function(data) {
+    var self = this;
+    data = data || {};
+    var settings = self._ambientSettings(function(key) { return data[key]; });
+
+    Object.keys(settings).forEach(function(key) { self.config.set(key, settings[key]); });
+    self.logger.info('Vinyltron: saving clock and temperature settings: ' + JSON.stringify(settings));
+    self._patchConfigToml(settings);
+    self._service('reload', 'clock and temperature settings save');
 
     return libQ.resolve();
 };
@@ -1407,6 +1447,10 @@ ControllerVinyltron.prototype._patchConfigToml = function(fields) {
         if (fields.scroll_offset !== undefined) content = this._patchTomlInSection(content, 'overlays', 'scroll_offset', fields.scroll_offset, 'scroll_color');
         if (fields.scroll_pause_seconds !== undefined) content = this._patchTomlInSection(content, 'overlays', 'scroll_pause_seconds', fields.scroll_pause_seconds, 'scroll_offset');
         if (fields.scroll_speed !== undefined) content = this._patchTomlInSection(content, 'overlays', 'scroll_speed', this._tomlString(fields.scroll_speed), 'scroll_pause_seconds');
+        ['show', 'style', 'place', 'clock_hours'].forEach(function(name) {
+            var value = fields['ambient_' + name];
+            if (value !== undefined) content = self._patchTomlInSection(content, 'ambient', name, name === 'clock_hours' ? value : self._tomlString(value));
+        });
         if (fields.schedule_enabled !== undefined) content = this._patchTomlInSection(content, 'schedule', 'enabled', fields.schedule_enabled);
         if (fields.schedule_on_time !== undefined) content = this._patchTomlInSection(content, 'schedule', 'on_time', this._tomlString(fields.schedule_on_time), 'enabled');
         if (fields.schedule_off_time !== undefined) content = this._patchTomlInSection(content, 'schedule', 'off_time', this._tomlString(fields.schedule_off_time), 'on_time');

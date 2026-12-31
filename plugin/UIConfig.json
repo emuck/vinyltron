@@ -602,6 +602,121 @@
                     "doc": "How fast the text moves"
                 }
             ]
+        },
+        {
+          "id": "section_ambient",
+          "element": "section",
+          "label": "Clock and Temperature",
+          "icon": "fa-clock-o",
+          "onSave": {
+            "type": "controller",
+            "endpoint": "user_interface/vinyltron",
+            "method": "saveAmbient"
+          },
+          "saveButton": {
+            "label": "Save",
+            "data": [
+              "ambient_show",
+              "ambient_clock_hours",
+              "ambient_style",
+              "ambient_place"
+            ],
+            "popup": {
+              "allowClose": true,
+              "type": "success",
+              "message": "Clock and temperature settings updated"
+            }
+          },
+          "content": [
+            {
+              "id": "ambient_show",
+              "element": "select",
+              "label": "Show",
+              "value": {},
+              "options": [
+                {
+                  "value": "off",
+                  "label": "Off"
+                },
+                {
+                  "value": "clock",
+                  "label": "Clock"
+                },
+                {
+                  "value": "temperature",
+                  "label": "Temperature"
+                },
+                {
+                  "value": "both",
+                  "label": "Clock and Temperature"
+                }
+              ],
+              "doc": "Draw the time or temperature into the picture. The temperature appears once a location is saved in the Weather section."
+            },
+            {
+              "id": "ambient_clock_hours",
+              "element": "select",
+              "label": "Clock Format",
+              "value": {},
+              "options": [
+                {
+                  "value": "12",
+                  "label": "12 Hour"
+                },
+                {
+                  "value": "24",
+                  "label": "24 Hour"
+                }
+              ],
+              "doc": "Uses the time zone set in Volumio"
+            },
+            {
+              "id": "ambient_style",
+              "element": "select",
+              "label": "Style",
+              "value": {},
+              "options": [
+                {
+                  "value": "glass",
+                  "label": "Glass"
+                },
+                {
+                  "value": "etched",
+                  "label": "Etched"
+                },
+                {
+                  "value": "outline",
+                  "label": "Outline"
+                }
+              ],
+              "doc": "How the numerals are drawn"
+            },
+            {
+              "id": "ambient_place",
+              "element": "select",
+              "label": "Position During Music",
+              "value": {},
+              "options": [
+                {
+                  "value": "bottom_right",
+                  "label": "Bottom Right"
+                },
+                {
+                  "value": "bottom_left",
+                  "label": "Bottom Left"
+                },
+                {
+                  "value": "top_right",
+                  "label": "Top Right"
+                },
+                {
+                  "value": "top_left",
+                  "label": "Top Left"
+                }
+              ],
+              "doc": "Over the idle display it drifts slowly. Size, strength and timing can be set in config.toml."
+            }
+          ]
         }
-    ]
+      ]
 }

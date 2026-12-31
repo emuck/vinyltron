@@ -11,7 +11,7 @@ from urllib.parse import parse_qs, urlparse
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT_DIR)
 
-from ambient import Ambient, Turns, clock_lines  # noqa: E402
+from ambient import AmbientInfo, Forecast  # noqa: E402
 from screensavers import BriansBrain, BRIANS_BRAIN_PALETTES, ChaosGame, Globe, GravityBallet, GrayScott, LangtonsAnt, Lissajous, RadarGarden, RainOnGlass  # noqa: E402
 from weather import MockWeatherRenderer  # noqa: E402
 
@@ -157,7 +157,7 @@ HTML = """<!doctype html>
     <h1>Vinyltron Matrix Simulator</h1>
     <p class="sub">64x64 RGB handoff preview</p>
 
-    <h1>Ambient Info</h1>
+    <h1>Clock and Temperature</h1>
     <label for="amb_show">Show</label>
     <select id="amb_show" class="ambient">
       <option value="both">Clock and temperature</option>
@@ -165,17 +165,22 @@ HTML = """<!doctype html>
       <option value="temperature">Temperature</option>
       <option value="off">Off</option>
     </select>
+    <label for="amb_when">When</label>
+    <select id="amb_when" class="ambient">
+      <option value="always">Always</option>
+      <option value="idle">Idle only (not over album art)</option>
+    </select>
     <label for="amb_style">Style</label>
     <select id="amb_style" class="ambient">
       <option value="glass">Glass</option>
       <option value="etched">Etched</option>
       <option value="outline">Outline</option>
     </select>
-    <label for="amb_layout">Size</label>
-    <select id="amb_layout" class="ambient">
-      <option value="quarter">Quarter of the panel</option>
-      <option value="half">Across the panel</option>
-      <option value="corner">Small</option>
+    <label for="amb_size">Size</label>
+    <select id="amb_size" class="ambient">
+      <option value="large">Large, hours above minutes</option>
+      <option value="wide">Wide, one line</option>
+      <option value="small">Small</option>
     </select>
     <label for="amb_place">Place</label>
     <select id="amb_place" class="ambient">
@@ -183,22 +188,78 @@ HTML = """<!doctype html>
       <option value="bottom_left">Bottom left</option>
       <option value="top_right">Top right</option>
       <option value="top_left">Top left</option>
-      <option value="drift">Drifting</option>
-      <option value="drift_fast">Drifting, 20x faster (testing)</option>
+    </select>
+    <label for="amb_drift_when_idle">Drift When Idle</label>
+    <select id="amb_drift_when_idle" class="ambient">
+      <option value="true">Yes</option>
+      <option value="false">No</option>
     </select>
     <label for="amb_presence">Presence</label>
     <select id="amb_presence" class="ambient">
-      <option value="0.35">Whisper</option>
-      <option value="0.7" selected="selected">Normal</option>
-      <option value="1.0">Strong</option>
+      <option value="0.35">0.35, a whisper</option>
+      <option value="0.5">0.5</option>
+      <option value="0.7" selected>0.7, normal</option>
+      <option value="0.85">0.85</option>
+      <option value="1.0">1.0, strong</option>
     </select>
-    <label for="amb_weather">Weather In The Air</label>
-    <select id="amb_weather" class="ambient">
-      <option value="none">None</option>
-      <option value="snow">Snow</option>
+    <label for="amb_weather_effects">Weather Effects</label>
+    <select id="amb_weather_effects" class="ambient">
+      <option value="true">Yes</option>
+      <option value="false">No</option>
+    </select>
+    <label for="amb_clock_hours">Clock Format</label>
+    <select id="amb_clock_hours" class="ambient">
+      <option value="12">12 hour</option>
+      <option value="24">24 hour</option>
+    </select>
+    <label for="amb_clock_seconds">Clock Turn</label>
+    <select id="amb_clock_seconds" class="ambient">
+      <option value="5">5 seconds</option>
+      <option value="10">10 seconds</option>
+      <option value="20" selected>20 seconds</option>
+      <option value="40">40 seconds</option>
+      <option value="60">60 seconds</option>
+    </select>
+    <label for="amb_temperature_seconds">Temperature Turn</label>
+    <select id="amb_temperature_seconds" class="ambient">
+      <option value="4">4 seconds</option>
+      <option value="8" selected>8 seconds</option>
+      <option value="15">15 seconds</option>
+      <option value="30">30 seconds</option>
+    </select>
+    <label for="amb_fade_seconds">Fade</label>
+    <select id="amb_fade_seconds" class="ambient">
+      <option value="0">None</option>
+      <option value="0.6">0.6 seconds</option>
+      <option value="1.2" selected>1.2 seconds</option>
+      <option value="2">2 seconds</option>
+    </select>
+    <button id="copyAmbient" class="primary">Copy [ambient] Settings</button>
+    <pre id="ambientToml"></pre>
+    <h1 style="margin-top:24px">Pretend</h1>
+    <p class="sub">Only in the simulator</p>
+    <label for="sim_playing">Player</label>
+    <select id="sim_playing" class="ambient sim">
+      <option value="0">Idle</option>
+      <option value="1">Playing music</option>
+    </select>
+    <label for="sim_weather">Weather</label>
+    <select id="sim_weather" class="ambient sim">
+      <option value="clear">Clear</option>
+      <option value="cloudy">Cloudy</option>
       <option value="rain">Rain</option>
-      <option value="sun">Sun</option>
-      <option value="moon">Moon</option>
+      <option value="snow">Snow</option>
+      <option value="unknown">Not known yet</option>
+    </select>
+    <label for="sim_night">Time Of Day</label>
+    <select id="sim_night" class="ambient sim">
+      <option value="0">Day</option>
+      <option value="1">Night</option>
+    </select>
+    <label for="sim_faster">Time Runs</label>
+    <select id="sim_faster" class="ambient sim">
+      <option value="1">Normally</option>
+      <option value="10">10x faster</option>
     </select>
     <h1 style="margin-top:24px">Picture</h1>
 
@@ -635,6 +696,14 @@ HTML = """<!doctype html>
       return '"' + value.split('\\\\').join('\\\\\\\\').split('"').join('\\\\"') + '"';
     }
 
+    function ambientSnippet() {
+      const lines = ambientInputs.filter((input) => !input.classList.contains('sim')).map((input) => {
+        const plain = input.value === 'true' || input.value === 'false' || !isNaN(input.value);
+        return `${input.id.slice(4)} = ${plain ? input.value : tomlString(input.value)}`;
+      });
+      return ['[ambient]', ...lines].join('\\n');
+    }
+
     function configSnippet() {
       if (engine.value === 'weather') {
         return [
@@ -710,6 +779,7 @@ HTML = """<!doctype html>
 
     function updateToml() {
       toml.textContent = configSnippet();
+      $('ambientToml').textContent = ambientSnippet();
     }
 
     async function drawFrame() {
@@ -802,6 +872,12 @@ HTML = """<!doctype html>
       $('copyToml').textContent = 'Copied';
       setTimeout(() => { $('copyToml').textContent = 'Copy Config Snippet'; }, 1000);
     });
+    $('copyAmbient').addEventListener('click', async () => {
+      await navigator.clipboard.writeText(ambientSnippet());
+      $('copyAmbient').textContent = 'Copied';
+      setTimeout(() => { $('copyAmbient').textContent = 'Copy [ambient] Settings'; }, 1000);
+    });
+    for (const input of ambientInputs) input.addEventListener('change', updateToml);
     for (const input of [engine, palette, fps, resetSeconds, density, antCount, stepsPerFrame, pointsPerFrame, fade, rotationSpeed, feed, kill, gridScale, freqA, freqB, driftSpeed, weatherCondition, weatherNight, moonPhase, secondaryMetric, seed, ...globeInputs]) {
       input.addEventListener('change', async () => {
         if (input === engine) {
@@ -832,7 +908,7 @@ def labelize(value):
     return value.replace('_', ' ').title().replace('Brians', "Brian's")
 
 
-AMBIENT_PARAMS = ('amb_show', 'amb_style', 'amb_layout', 'amb_place', 'amb_presence', 'amb_weather')
+DEGREES = {'snow': 28, 'rain': 61, 'cloudy': 66, 'clear': 72}  # made up
 
 
 class Picture:
@@ -855,22 +931,19 @@ class EngineRegistry:
         self._engine = None
         self._ambient_key = None
         self._ambient = None
+        self._started = time.time()
 
     def _with_ambient(self, img, params):
-        show = params['amb_show']
-        if show == 'off':
+        if params['engine'] == 'weather':  # the weather screen has its own temperature
             return img
-        fast = params['amb_place'] == 'drift_fast'
-        key = tuple(params[name] for name in AMBIENT_PARAMS)
+        weather = params['sim_weather']
+        key = (params['ambient'], weather, params['sim_night'])
         if key != self._ambient_key:
             self._ambient_key = key
-            self._ambient = Ambient(params['amb_style'], params['amb_layout'], 'drift' if fast else params['amb_place'],
-                                    params['amb_presence'], params['amb_weather'])
-        now = time.time()
-        turns = Turns(clock=show in ('both', 'clock'), temperature=show in ('both', 'temperature'))
-        degrees = {'snow': 28, 'rain': 61, 'moon': 54}.get(params['amb_weather'], 72)  # made up
-        lines, fade, _ = turns.at(now, clock_lines(time.localtime(now), params['amb_layout']), ('%d\u00b0' % degrees,))
-        return self._ambient.draw(img, lines, now * (20 if fast else 1), fade)
+            forecast = Forecast(DEGREES[weather], weather, not params['sim_night']) if weather in DEGREES else None
+            self._ambient = AmbientInfo(dict(params['ambient']), lambda: forecast)
+        now = self._started + (time.time() - self._started) * params['sim_faster']
+        return self._ambient.draw(img, idle=not params['sim_playing'], now=now)
 
     def frame(self, params):
         with self._lock:
@@ -1050,18 +1123,21 @@ def request_params(query):
     def flag(name, default):
         return values.get(name, [default])[0] == '1'
 
-    try:
-        amb_presence = float(values.get('amb_presence', ['0.7'])[0])
-    except ValueError:
-        amb_presence = 0.7
+    def setting(text):
+        """A form value as config.toml would hold it."""
+        if text in ('true', 'false'):
+            return text == 'true'
+        try:
+            return float(text) if '.' in text else int(text)
+        except ValueError:
+            return text
 
     return {
-        'amb_show': values.get('amb_show', ['off'])[0],
-        'amb_style': values.get('amb_style', ['glass'])[0],
-        'amb_layout': values.get('amb_layout', ['quarter'])[0],
-        'amb_place': values.get('amb_place', ['bottom_right'])[0],
-        'amb_presence': amb_presence,
-        'amb_weather': values.get('amb_weather', ['none'])[0],
+        'ambient': tuple((name[4:], setting(given[0])) for name, given in sorted(values.items()) if name.startswith('amb_')),
+        'sim_playing': flag('sim_playing', '0'),
+        'sim_weather': values.get('sim_weather', ['clear'])[0],
+        'sim_night': flag('sim_night', '0'),
+        'sim_faster': 10 if values.get('sim_faster', ['1'])[0] == '10' else 1,
         # The Globe engine clamps these itself.
         'spin_seconds': values.get('spin_seconds', ['60'])[0],
         'graticule_degrees': values.get('graticule_degrees', ['30'])[0],

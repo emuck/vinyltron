@@ -15,6 +15,7 @@ import toml
 from PIL import Image
 from pwm_status import write_pwm_status
 
+from ambient import AmbientInfo, Forecast
 from display import Display
 from scroller import IDLE_SECONDS, MODES as SCROLL_MODES, SPEEDS, Scroller, compose, fit_to_font
 from screensavers import BriansBrain, ChaosGame, Globe, GravityBallet, GrayScott, LangtonsAnt, Lissajous, RadarGarden, RainOnGlass
@@ -153,6 +154,10 @@ class Vinyltron:
         self._scroller = Scroller()
         self._scroll_drawn = False
         self._scroll_wake = threading.Event()
+        self._ambient_weather: Optional[MockWeatherRenderer] = None
+        self._ambient = self._new_ambient()
+        self._ambient_seconds = 0.0  # spent on it in the last frame
+        self._ambient_failed = False
         self._progress_timer: Optional[threading.Timer] = None
         self._progress_seek_ms = 0
         self._progress_duration_ms = 0
@@ -175,6 +180,7 @@ class Vinyltron:
         if self._display is None:
             log.info("Initializing matrix display")
             self._display = Display(self._cfg)
+            self._display.set_ambient(self._draw_ambient)
         return self._display
 
     def _clear_display_if_initialized(self):
@@ -717,6 +723,67 @@ class Vinyltron:
             and not self._fallback_visible and not self._album_art_timed_out
         )
 
+    def _new_ambient(self) -> AmbientInfo:
+        self._ambient_weather = None
+        return AmbientInfo(self._cfg.get('ambient'), self._ambient_forecast)
+
+    def _ambient_forecast(self) -> Optional[Forecast]:
+        """The live weather, from the same service as the weather screen. Never sample values."""
+        weather = self._cfg.get('weather', {})
+        if str(weather.get('source', 'mock')).strip().lower() != 'open_meteo':
+            return None
+        if self._ambient_weather is None:
+            self._ambient_weather = self._new_weather_renderer()
+        service = self._ambient_weather.service
+        data = service.snapshot() if service is not None else None
+        if data is None or not service.is_recent():
+            return None
+        return Forecast(data.temperature, data.condition, data.is_day)
+
+    def _draw_ambient(self, image, kind: str):
+        """Called by the display for every new picture. The weather screen has its own."""
+        started = time.perf_counter()
+        try:
+            if kind != 'weather':
+                image = self._ambient.draw(image, kind == 'idle', self._ambient_reserve())
+            self._ambient_failed = False
+        except Exception:
+            if not self._ambient_failed:  # once, not for every frame
+                log.exception("Clock and weather could not be drawn")
+            self._ambient_failed = True
+        self._ambient_seconds = time.perf_counter() - started
+        return image
+
+    def _ambient_reserve(self) -> int:
+        """Rows at the bottom that the progress bar and scrolling text may use."""
+        if self._last_state.get('status') not in ('play', 'pause'):
+            return 0
+        rows = self._progress_height()
+        mode = self._scroll_mode()
+        if mode != 'off' and self._scroll_source(mode, self._last_state) and self._display is not None:
+            rows += self._scroll_number('scroll_offset', 2, 56) + self._display.scroll_height()
+        return rows
+
+    def _ambient_loop(self):
+        """Keeps the clock right over pictures that do not move. Screensavers redraw by themselves."""
+        while self._running:
+            try:
+                with self._overlay_lock:
+                    delay = self._ambient_step_locked()
+            except Exception:
+                log.exception("Clock and weather failed")
+                delay = 5.0
+            time.sleep(delay)
+
+    def _ambient_step_locked(self) -> float:
+        kind = self._display.picture_kind if self._display is not None else None
+        if not self._may_draw() or kind not in ('artwork', 'idle') or self._screensaver is not None:
+            return 1.0
+        if not self._ambient.shown(kind == 'idle'):
+            return 1.0
+        self._display.refresh_ambient()
+        return min(1.0, self._ambient.still_until(kind == 'idle'))
+
     def _clear_badge_from_timer(self):
         with self._overlay_lock:
             self._badge_timer = None
@@ -1251,7 +1318,7 @@ class Vinyltron:
                 self._cfg.get('weather', {}).get('mock_night', False),
                 self._cfg.get('weather', {}).get('secondary_metric', 'humidity'),
             )
-        self._ensure_display().show_screensaver_frame(self._weather_renderer.frame())
+        self._ensure_display().show_weather_frame(self._weather_renderer.frame())
         self._fallback_visible = True
         self._schedule_weather_frame_locked(status)
 
@@ -1327,7 +1394,7 @@ class Vinyltron:
             seconds = delay
         elif getattr(self._screensaver, 'preferred_fps', None) is not None:
             # Render time comes out of the delay so the engine reaches its rate.
-            seconds = max(0.01, seconds - self._screensaver.last_frame_seconds)
+            seconds = max(0.01, seconds - self._screensaver.last_frame_seconds - self._ambient_seconds)
         self._screensaver_timer = threading.Timer(
             seconds,
             self._show_screensaver_frame_from_timer,
@@ -1431,7 +1498,7 @@ class Vinyltron:
                 return
             if not self._weather_renderer:
                 self._weather_renderer = self._new_weather_renderer()
-            self._ensure_display().show_screensaver_frame(self._weather_renderer.frame())
+            self._ensure_display().show_weather_frame(self._weather_renderer.frame())
             self._schedule_weather_frame_locked(status)
 
     def _reset_screensaver_from_timer(self, timer_id: int, status: str):
@@ -1675,7 +1742,7 @@ class Vinyltron:
                 "progress_height=%r progress_foreground=%r "
                 "progress_background=%r format_badge=%r format_font=%r badge_duration=%r "
                 "scroll_info=%r scroll_after_art=%r scroll_color=%r scroll_offset=%r "
-                "scroll_pause_seconds=%r scroll_speed=%r"
+                "scroll_pause_seconds=%r scroll_speed=%r ambient=%r"
             ),
             source,
             display.get('display_on', True),
@@ -1723,6 +1790,7 @@ class Vinyltron:
             overlays.get('scroll_offset', 2),
             overlays.get('scroll_pause_seconds', 20),
             overlays.get('scroll_speed', 'medium'),
+            self._cfg.get('ambient', {}),
         )
 
     def _log_format_state(self, state: Dict):
@@ -1800,6 +1868,7 @@ class Vinyltron:
                 if not new_format_badge and self._badge_visible:
                     self._clear_badge_if_initialized()
                 self._badge_visible = False
+                self._ambient = self._new_ambient()
                 if self._display is not None:
                     self._display.reconfigure(self._cfg)
                 self._fallback_visible = False
@@ -1895,6 +1964,7 @@ class Vinyltron:
                 self._clear_display_if_initialized()
         self._client.start()
         threading.Thread(target=self._scroll_loop, daemon=True, name='scroll-info').start()
+        threading.Thread(target=self._ambient_loop, daemon=True, name='ambient-info').start()
         log.info("Vinyltron running")
         next_schedule_check = 0.0
         while self._running:

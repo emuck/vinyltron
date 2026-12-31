@@ -5,6 +5,9 @@ All notable Vinyltron changes are tracked here. Versions should match `VERSION`,
 
 ## [Unreleased]
 
+- A clock and temperature can be drawn into the picture, over album art, photos and screensavers.
+  Off by default; see [Clock and temperature](docs/clock-and-temperature.md). The simulator previews
+  every option and copies the settings for `config.toml`.
 - The Photo Manager finds villages, islands, beaches and national parks, by searching Open-Meteo for
   the name you type. It also takes coordinates pasted from Google Maps.
 - Photos with a location are named from a list of 65,000 towns on the player, up from 7,300.

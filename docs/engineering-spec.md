@@ -141,8 +141,9 @@ Pi GND pin ──► Panel GND (common ground required)
 
 **`display.py`** — Image pipeline and frame compositing
 1. LANCZOS resize to 64×64
-2. Gamma correction via 768-entry LUT (configurable, default γ=2.2)
-3. Cache the last processed full-frame image so overlays can redraw without refetching art
+2. Clock and temperature drawn into the picture (`ambient.py`), except on the weather screen
+3. Gamma correction via 768-entry LUT (configurable, default γ=2.2). The picture is cached before step 2
+   and the background after it, so the clock and the overlays can redraw without refetching art
 4. Composite optional progress, format-text and scrolling-info overlays on a copy of the cached image (in the order progress, scrolling strip, format text)
 5. Push to matrix via rgbmatrix Python bindings (`SetImage(unsafe=False)` for 3.7 compat)
 
@@ -153,6 +154,12 @@ library:
   pulsing is requested while that module is loaded. See "Bonnet Configuration" above.
 - `/proc/device-tree/model` identifies a Raspberry Pi 5 — hardware-pulse mode busy-spins
   and hangs the daemon on Pi 5's RP1 chip. See "rpi-rgb-led-matrix Build" below.
+
+**`ambient.py`** — Clock and temperature
+- Reads `[ambient]`, decides what shows when, and draws it with Pillow only
+- Over a still picture the daemon redraws it at least once a second; screensavers bring it along in their own frames
+- Uses the weather screen's forecast service, and shows no temperature without a live forecast from the last three hours
+- Stays above the rows used by the progress bar and scrolling text while music plays
 
 **`vinyltron.py`** — Orchestrator daemon
 - Wires volumio_client → display
@@ -257,6 +264,21 @@ scroll_color = [255, 255, 255]
 scroll_offset = 2          # pixels above the bottom edge or progress bar
 scroll_pause_seconds = 20  # 0 repeats continuously
 scroll_speed = "medium"    # slow (12 px/s) | medium (20) | fast (32)
+
+[ambient]
+# Clock and temperature drawn into the picture. Every option is explained in docs/clock-and-temperature.md
+show = "off"               # off | clock | temperature | both (they take turns)
+when = "always"            # always | idle (leaves album art alone)
+style = "glass"            # glass | etched | outline
+size = "large"             # large (hours above minutes) | wide (one line) | small
+place = "bottom_right"     # top_left | top_right | bottom_left | bottom_right
+drift_when_idle = true     # wander slowly over the idle display instead of staying in place
+presence = 0.7             # how strongly it shows, 0.1-1.0
+weather_effects = true     # sun, moonlight, rain or snow while the temperature shows
+clock_hours = 12           # 12 | 24
+clock_seconds = 20         # length of each turn with show = "both"
+temperature_seconds = 8
+fade_seconds = 1.2         # 0-2
 ```
 
 ### Format Label Rules

@@ -30,6 +30,8 @@ foundation for it.
 - Radio labels for the `rtlsdr_radio` Volumio plugin (FM and DAB; [HD Radio needs a version not
   released yet](docs/radio-and-scrolling.md#which-radio-plugin)), and an optional
   [scrolling title, artist and album line](docs/radio-and-scrolling.md)
+- Optional [clock and temperature](docs/clock-and-temperature.md) drawn into album art, photos and
+  screensavers
 - Idle modes: built-in image, selected folder image, random photo rotation, animated
   screensavers, or a weather display
 - Nine screensavers, including Globe, Gravity Ballet, Rain on Glass, and image-scanning Radar
@@ -130,6 +132,7 @@ For users:
 - [Radio and scrolling info](docs/radio-and-scrolling.md)
 - [Mixed Rotation](docs/mixed-rotation.md)
 - [Current Weather](docs/weather.md)
+- [Clock and temperature](docs/clock-and-temperature.md)
 - [Troubleshooting](docs/troubleshooting.md)
 
 For reviewers and builders:

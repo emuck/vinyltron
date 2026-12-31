@@ -43,6 +43,25 @@ controller._service = action => { assert.equal(action, 'reload'); reloads++; };
     assert.equal(controller._tomlValue(toml, 'rotation', 'screensavers'), 'true');
     assert.equal(controller._tomlValue(toml, 'rotation', 'slot_seconds'), '23');
     assert.equal(controller._tomlValue(toml, 'rotation', 'order'), '"sequential"');
+    // The clock's page settings are saved, and settings made by hand in the same section are kept.
+    toml = toml.replace(/^presence = .*$/m, 'presence = 0.4');
+    controller.saveAmbient({ambient_show: {value: 'both'}, ambient_clock_hours: {value: '24'},
+        ambient_style: {value: 'nonsense'}, ambient_place: {value: 'top_left'}});
+    assert.equal(reloads--, 2);
+    assert.equal(controller._tomlValue(toml, 'ambient', 'show'), '"both"');
+    assert.equal(controller._tomlValue(toml, 'ambient', 'clock_hours'), '24');
+    assert.equal(controller._tomlValue(toml, 'ambient', 'style'), '"glass"');
+    assert.equal(controller._tomlValue(toml, 'ambient', 'presence'), '0.4');
+    values.ambient_place = 'bottom_left';
+    controller._syncVConfFromToml();
+    assert.equal(values.ambient_place, 'top_left');
+    // A config.toml from before this feature gets the section added.
+    const kept = toml;
+    toml = toml.replace(/^\[ambient\][^[]*/m, '');
+    controller.saveAmbient({ambient_show: 'clock'});
+    assert.equal(reloads--, 2);
+    assert.equal(controller._tomlValue(toml, 'ambient', 'show'), '"clock"');
+    toml = kept;
     // Read back from TOML rather than leaving values from the save in memory.
     values.rotation_slot_seconds = 999;
     controller._syncVConfFromToml();

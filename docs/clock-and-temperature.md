@@ -1,0 +1,87 @@
+# Clock and Temperature
+
+Vinyltron can draw the time and the temperature into whatever is on the display: album art, photos or
+a screensaver. The numerals take their color from the picture, so they read clearly without covering
+it. While the temperature shows, the weather joins in: sunlight, moonlight, rain or snow.
+
+## Turn It On
+
+Open Vinyltron Settings, **Clock and Temperature**:
+
+- **Show**: clock, temperature, or both taking turns
+- **Clock Format**: 12 or 24 hour, in the time zone set in Volumio
+- **Style**: Glass, Etched or Outline
+- **Position During Music**: a corner. Over the idle display the numerals drift slowly instead.
+
+The temperature needs a location: enter yours in the **Weather** section and save. It stays hidden until
+the first forecast arrives, and on the full weather screen, which has its own.
+
+## Try Every Option
+
+The settings page has the basics. The rest is in the player's `config.toml`, and the simulator shows
+what each option does before you touch the player.
+
+**1. Run the simulator** on a computer with Python 3:
+
+```bash
+git clone https://github.com/emuck/vinyltron.git
+cd vinyltron
+python3 -m pip install pillow requests
+python3 tools/matrix-sim.py
+```
+
+Open <http://127.0.0.1:8765>. Change the options under **Clock and Temperature**, and pick an album
+picture or screensaver under **Picture**. **Pretend** sets the weather, night, music playing, or a faster
+clock, for the preview only.
+
+**2. Press Copy [ambient] Settings.**
+
+**3. Put them on the player.** [Turn on SSH](https://developers.volumio.com/SSH%20Connection), connect,
+and open the file:
+
+```bash
+ssh volumio@volumio.local
+nano /data/configuration/user_interface/vinyltron/config.toml
+```
+
+Replace the whole `[ambient]` section with what you copied, or add it at the end if there is none. There
+must be only one `[ambient]` section. Save with Ctrl+O, Enter, then Ctrl+X.
+
+**4. Apply:**
+
+```bash
+sudo systemctl reload vinyltron
+```
+
+The display changes within a few seconds, without a restart. If it does not, look for
+`Config reload failed`, which names the line at fault:
+
+```bash
+journalctl -u vinyltron -n 20 --no-pager
+```
+
+Fix a fault before restarting: Vinyltron cannot start with a file it cannot read. Settings made here
+survive plugin updates and saves on the settings page. The page changes only its own four.
+
+## All Settings
+
+| Setting | Values | Default | What it does |
+|---|---|---|---|
+| `show` * | `off`, `clock`, `temperature`, `both` | `off` | `both` takes turns |
+| `when` | `always`, `idle` | `always` | `idle` leaves album art alone |
+| `style` * | `glass`, `etched`, `outline` | `glass` | How the numerals are drawn |
+| `size` | `large`, `wide`, `small` | `large` | Hours above minutes, one line across, or a small line |
+| `place` * | `top_left`, `top_right`, `bottom_left`, `bottom_right` | `bottom_right` | Corner |
+| `drift_when_idle` | `true`, `false` | `true` | Wander over the idle display; `false` stays in the corner |
+| `presence` | 0.1 to 1.0 | 0.7 | How strongly it shows |
+| `weather_effects` | `true`, `false` | `true` | Sun, moonlight, rain or snow with the temperature |
+| `clock_hours` * | `12`, `24` | `12` | Clock format |
+| `clock_seconds` | 5 to 3600 | 20 | Length of the clock's turn |
+| `temperature_seconds` | 4 to 3600 | 8 | Length of the temperature's turn |
+| `fade_seconds` | 0 to 2 | 1.2 | How long each change takes |
+
+\* Also on the settings page. A missing or misspelled value uses the default, and a number outside its
+range is brought into it.
+
+The numerals stay above the progress bar and scrolling text. The format badge appears at the top left,
+so it can cover them there, and sometimes at the top right, for a few seconds.
