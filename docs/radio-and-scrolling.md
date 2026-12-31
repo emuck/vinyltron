@@ -40,7 +40,7 @@ of the Picture**.
 | Setting | What it does |
 |---|---|
 | Scrolling Text | On or off. |
-| For | `All Music`, `All Radio (Web, FM, HD)` (which includes DAB) or `Web Radio Only`. |
+| For | `All Music`, `All Radio` (web, FM, HD and DAB) or `Web Radio Only`. |
 | Over Idle Display | Off: no new pass starts once the idle display is showing (one already under way finishes), so a station with no picture never scrolls. On: keep scrolling over the idle display too. |
 | Color | White, amber, green or cyan. |
 | `scroll_offset` * | Pixels between the strip and the bottom edge, or the progress bar if one is showing. 0–56, default 2. |

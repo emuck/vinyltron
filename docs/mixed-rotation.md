@@ -21,7 +21,7 @@ The slot duration owns all mixed-mode transitions. **Photo Time** and the screen
 **Change Every** still apply in their fixed modes, but do not run inside Mixed Rotation.
 Weather and screensaver animation speeds remain independent of slot duration.
 
-With **While Music Plays** set to **Album Art, Then Idle Display**, a new album interrupts rotation for
+With **While Music Plays** set to **Album Art, Then Idle**, a new album interrupts rotation for
 **Album Art Time**, then rotation resumes with the next category and a fresh slot. Tracks from the same
 album do not interrupt or extend the window. With **Album Art**, the art stays up while playing or paused
 and nothing rotates. Pausing or

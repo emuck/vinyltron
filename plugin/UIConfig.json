@@ -141,7 +141,7 @@
             },
             {
               "value": "timed",
-              "label": "Album Art, Then Idle Display"
+              "label": "Album Art, Then Idle"
             },
             {
               "value": "idle",
@@ -624,7 +624,7 @@
           "options": [
             {
               "value": "both",
-              "label": "Clock and Temperature"
+              "label": "Both, in Turns"
             },
             {
               "value": "clock",
@@ -635,7 +635,7 @@
               "label": "Temperature"
             }
           ],
-          "doc": "Clock and Temperature take turns",
+          "doc": "What the numerals show",
           "visibleIf": {
             "field": "ambient_on",
             "value": true
@@ -735,14 +735,14 @@
             },
             {
               "value": "radio",
-              "label": "All Radio (Web, FM, HD)"
+              "label": "All Radio"
             },
             {
               "value": "webradio",
               "label": "Web Radio Only"
             }
           ],
-          "doc": "When it appears",
+          "doc": "All Radio covers web, FM, HD and DAB",
           "visibleIf": {
             "field": "scroll_on",
             "value": true

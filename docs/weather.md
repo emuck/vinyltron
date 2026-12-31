@@ -7,7 +7,7 @@ The mode routing, plugin settings, renderer, simulator support, and hardware dis
 are in place.
 
 Album art still wins. When Volumio artwork is enabled and available, weather stops just
-like the other idle modes. With **Album Art, Then Idle Display**, weather returns after the chosen
+like the other idle modes. With **Album Art, Then Idle**, weather returns after the chosen
 time while the music plays on; the default, **Album Art**, keeps the artwork up. In Mixed Rotation, weather takes its turn with the other modes.
 
 Live weather asks [Open-Meteo](https://open-meteo.com/) over the internet and sends it the

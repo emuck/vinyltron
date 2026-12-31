@@ -2,7 +2,7 @@
 
 Vinyltron can use an animated screensaver as the idle fallback instead of a static image.
 When Volumio provides artwork and artwork display is enabled, a new album returns the
-matrix to album art. With **While Music Plays** set to **Album Art, Then Idle Display**, the screensaver
+matrix to album art. With **While Music Plays** set to **Album Art, Then Idle**, the screensaver
 returns after the chosen time; later tracks from the same album do not restart it.
 
 ## How To Enable

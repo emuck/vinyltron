@@ -144,3 +144,6 @@ chmod 440 /etc/sudoers.d/vinyltron
 
 echo "Checking persistent matrix PWM protection..."
 python3 "$VINYLTRON_DIR/pwm_setup.py" apply
+
+# After an update, a running display is still the previous version
+systemctl try-restart $SERVICE

@@ -54,6 +54,7 @@ ControllerVinyltron.prototype.onVolumioStart = function() {
 };
 
 ControllerVinyltron.prototype.onStart = function() {
+    this.logger.info('Vinyltron: plugin ' + fs.readJsonSync(__dirname + '/package.json').version + ' started');
     this._startPhotoManager();
     return this._service('start', 'plugin start', true);
 };
