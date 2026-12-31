@@ -1,6 +1,6 @@
 {
     "name": "vinyltron",
-    "version": "0.5.0-rc5",
+    "version": "0.5.0-rc6",
     "description": "64×64 HUB75 LED matrix album art display for Volumio",
     "main": "index.js",
     "scripts": {},
@@ -15,7 +15,7 @@
         "architectures": ["armhf"],
         "os": ["bookworm"],
         "details": "Real-time album art on a 64×64 HUB75E LED matrix, driven by Volumio pushState.",
-        "changelog": "0.5.0-rc5: Globe screensaver with a photo book and Photo Manager, radio display, scrolling track info, PWM status fix"
+        "changelog": "0.5.0-rc6: Reorganized settings page, clock and temperature, Globe screensaver with a photo book and Photo Manager, radio display, scrolling track info, PWM status fix"
     },
     "author": "Martin Raumann",
     "license": "MIT",
