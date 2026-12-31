@@ -946,6 +946,7 @@ class EngineRegistry:
         self._engine = None
         self._ambient_key = None
         self._ambient = None
+        self._forecast = None
         self._ambient_now = 0.0
         self._ambient_at = time.monotonic()
 
@@ -953,11 +954,10 @@ class EngineRegistry:
         if params['engine'] == 'weather':  # the weather screen has its own temperature
             return img
         weather = params['sim_weather']
-        key = (params['ambient'], weather, params['sim_night'])
-        if key != self._ambient_key:
-            self._ambient_key = key
-            forecast = Forecast(DEGREES[weather], weather, not params['sim_night']) if weather in DEGREES else None
-            self._ambient = AmbientInfo(dict(params['ambient']), lambda: forecast)
+        self._forecast = Forecast(DEGREES[weather], weather, not params['sim_night']) if weather in DEGREES else None
+        if params['ambient'] != self._ambient_key:
+            self._ambient_key = params['ambient']
+            self._ambient = AmbientInfo(dict(params['ambient']), lambda: self._forecast)
         at = time.monotonic()
         self._ambient_now += (at - self._ambient_at) * params['sim_faster']
         self._ambient_at = at

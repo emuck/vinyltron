@@ -75,7 +75,7 @@ survive plugin updates and saves on the settings page. The page changes only its
 | `clock_seconds` * | 0, or 5 to 3600 | 20 | How long the time stays; `0` leaves it out |
 | `temperature_seconds` * | 0, or 4 to 3600 | 8 | How long the temperature stays; `0` leaves it out |
 | `fade_seconds` * | 0 to 10 | 1.2 | Each fade in or out. Kept short enough to leave the numerals fully visible for a while. |
-| `size` * | `small`, `medium`, `large` | `medium` | One line in a corner, about a quarter of the picture, or about half. `style` applies to medium and large. |
+| `size` * | `small`, `medium`, `large` | `medium` | One line in a corner, about a quarter of the picture, or about half. `style` applies to medium and large. In rain or snow, small stands on a black strip at the bottom. |
 | `clock_hours` * | `12`, `24` | `12` | Clock format |
 | `when` | `always`, `idle` | `always` | `idle` leaves album art alone |
 | `style` | `glass`, `etched`, `outline` | `glass` | How the numerals are drawn |

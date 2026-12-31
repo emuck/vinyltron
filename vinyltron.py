@@ -731,6 +731,7 @@ class Vinyltron:
             self._ambient_weather = None
         if read_ambient_settings(cfg.get('ambient')) != self._ambient.settings:
             self._ambient = AmbientInfo(cfg.get('ambient'), self._ambient_forecast)
+            self._ambient_drawn = None
 
     def _ambient_forecast(self) -> Optional[Forecast]:
         """The live weather, from the same service as the weather screen. Never sample values."""

@@ -69,6 +69,20 @@ class DrawingTests(unittest.TestCase):
                 else:
                     self.assertLessEqual(masks[0].getbbox()[3], 64 - reserve)
 
+    def test_rain_and_snow_end_above_small_numerals(self):
+        white = Image.new('RGB', (64, 64), (255, 255, 255))
+        for weather in ('rain', 'snow'):
+            for place in PLACES + ('drift',):
+                for now in range(0, 40):
+                    drawn = Ambient(size='small', presence=1.0).draw(white, ('-18\u00b0',), place, now, 1.0, weather, reserve=3)
+                    strip = drawn.crop((0, 49, 64, 64)).convert('L')
+                    self.assertEqual(strip.getpixel((32, 0)), 0)
+                    dry = Ambient(size='small', presence=1.0)._placed(('-18\u00b0',), (64, 64), 'bottom_left' if 'left' in place else 'bottom_right', 0, 3)[0]
+                    lit = strip.point([0] * 128 + [255] * 128)
+                    self.assertIsNone(changed(lit, dry.crop((0, 49, 64, 64))))  # numerals and nothing else
+        half = Ambient(size='small').draw(white, ('7',), fade=0.5, weather='snow').getpixel((5, 60))[0]
+        self.assertTrue(100 < half < 156)  # the strip comes and goes with them
+
     def test_color_glides_to_a_new_picture(self):
         red, blue = Image.new('RGB', (64, 64), (200, 0, 0)), Image.new('RGB', (64, 64), (0, 0, 200))
         drawing = Ambient()
@@ -331,8 +345,11 @@ class DaemonTests(unittest.TestCase):
         self.app._ambient_weather = object()
         self.app._configure_locked({**self.app._cfg, 'weather': {'latitude': 1}})
         self.assertIsNone(self.app._ambient_weather)
-        self.set(size='small')
+        self.display.show_image(GRAY)
+        self.set(style='outline')
         self.assertIsNot(self.app._ambient, before)
+        self.app._ambient_step_locked()
+        self.assertEqual(len(self.sent), 2)  # the new style shows at once
 
     def test_no_redraw_when_dark_off_or_moving_by_itself(self):
         self.app._ambient_step_locked()

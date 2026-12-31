@@ -194,17 +194,26 @@ class Ambient:
         """
         if fade <= 0 or not lines:
             return image
+        falling = weather in ('rain', 'snow')
+        if falling and self._style == 'dots':  # on a strip of their own, where nothing falls on them
+            place = 'bottom_left' if 'left' in place else 'bottom_right'
         masks = self._placed(tuple(lines), image.size, place, now, reserve)
         if masks is None:
+            self.settled = True
             return image
-        image = image.convert('RGB')
+        image, ground = image.convert('RGB'), image.size[1]
+        if falling and self._style == 'dots':
+            ground = masks[0].getbbox()[1] - 2
+            strip = (0, ground) + image.size
+            image = image.copy()
+            image.paste(image.crop(strip).point(_scaled(1 - fade) * 3), strip)
         amount = self._presence * fade
         self._follow_color(image, now)
         if weather in ('sun', 'moon'):
             image = self._shine(image, weather, 'left' in place, now, amount)
         image = self._light(image, *masks, amount, fade)
-        if weather in ('rain', 'snow'):
-            image = self._falling(image, weather == 'snow', masks[0], now, amount)
+        if falling:
+            image = self._falling(image, weather == 'snow', masks[0], ground, now, amount)
         return image
 
     def _follow_color(self, image, now):
@@ -234,9 +243,9 @@ class Ambient:
         color = (255, 176, 64) if weather == 'sun' else (150, 180, 255)
         return ImageChops.screen(image, _glow(image.size, width if from_right else 0, round(reach * 4) / 4, color, 0.75 * amount))
 
-    def _falling(self, image, snow, stroke, now, amount):
-        """Rain or snow over the picture. Snow settles on larger numerals."""
-        width, height = image.size
+    def _falling(self, image, snow, stroke, height, now, amount):
+        """Rain or snow over the top `height` rows. Snow settles on numerals that stand in it."""
+        width = image.size[0]
         air = Image.new('L', image.size)
         draw = ImageDraw.Draw(air)
         for i in range(26 if snow else 22):
@@ -250,7 +259,9 @@ class Ambient:
                 draw.point((x % width, y), fill=int(150 + 105 * b))
             else:
                 draw.line((x, y, x - 0.8, y + 3 + 2 * b), fill=int(80 + 90 * b))
-        if snow and self._style != 'dots':  # it would fill in small numerals
+        if height < image.size[1]:
+            air.paste(0, (0, height) + image.size)
+        elif snow:
             bare = ImageChops.subtract(stroke, ImageChops.offset(stroke, 0, 1))  # tops of the strokes
             air = ImageChops.lighter(air, bare.point(_scaled(1.3)))
             air = ImageChops.lighter(air, ImageChops.offset(bare, 0, -1).point(_scaled(0.75)))
