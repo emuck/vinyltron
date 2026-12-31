@@ -178,6 +178,8 @@ library:
 **Volumio plugin** — Settings bridge
 - `plugin/settings.js` holds one table of settings: their place in `config.toml` and accepted values. `config.toml` is
   read again whenever the page opens or saves
+- `plugin/settings-page.json` is the settings page. `plugin/UIConfig.json` is only the restart notice shown after an
+  update, because Volumio keeps running the old plugin code until it restarts
 - Native Volumio plugin writes v-conf settings and patches
   `/data/configuration/user_interface/vinyltron/config.toml`
 - The plugin package bundles the Python daemon under

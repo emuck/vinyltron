@@ -42,7 +42,16 @@ function ControllerVinyltron(context) {
     this.configManager = this.context.configManager;
     this.photoServer = null;
     this.photoManagerError = null;
+    this.version = this._installedVersion();
 }
+
+ControllerVinyltron.prototype._installedVersion = function() {
+    try {
+        return fs.readJsonSync(__dirname + '/package.json').version;
+    } catch (e) {
+        return null;
+    }
+};
 
 ControllerVinyltron.prototype.onVolumioStart = function() {
     var configFile = this.commandRouter.pluginManager.getConfigurationFile(this.context, 'config.json');
@@ -54,7 +63,7 @@ ControllerVinyltron.prototype.onVolumioStart = function() {
 };
 
 ControllerVinyltron.prototype.onStart = function() {
-    this.logger.info('Vinyltron: plugin ' + fs.readJsonSync(__dirname + '/package.json').version + ' started');
+    this.logger.info('Vinyltron: plugin ' + this.version + ' started');
     this._startPhotoManager();
     return this._service('start', 'plugin start', true);
 };
@@ -178,7 +187,13 @@ ControllerVinyltron.prototype.getUIConfig = function() {
     var self = this;
 
     try {
-        var uiconf = fs.readJsonSync(__dirname + '/UIConfig.json');
+        // Volumio keeps the old code running after an update. UIConfig.json is what to show until the
+        // player restarts; its hidden sections are there for versions before 0.5.0, which fill in by position.
+        if (self._installedVersion() !== self.version) {
+            defer.resolve(fs.readJsonSync(__dirname + '/UIConfig.json'));
+            return defer.promise;
+        }
+        var uiconf = fs.readJsonSync(__dirname + '/settings-page.json');
         var page = self._page();
         page.pwm_status = self._pwmStatusText();
         page.photo_manager_port = self._photoManagerPort();
@@ -279,7 +294,7 @@ ControllerVinyltron.prototype._saveSection = function(id, data) {
     var toast = function(type, message) { self.commandRouter.pushToastMessage(type, 'Vinyltron', message); };
 
     self._syncVConfFromToml();
-    var section = fs.readJsonSync(__dirname + '/UIConfig.json').sections.filter(function(s) { return s.id === id; })[0];
+    var section = fs.readJsonSync(__dirname + '/settings-page.json').sections.filter(function(s) { return s.id === id; })[0];
     var change = settings.fromPage(section, data, get);
     // Only these are read when the matrix is set up; everything else is applied by a reload.
     var restart = ['rotation', 'hardware_mapping', 'limit_refresh_rate_hz'].some(function(key) {

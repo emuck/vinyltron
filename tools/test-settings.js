@@ -9,7 +9,7 @@ const read = name => fs.readFileSync(path.join(root, name), 'utf8');
 const settings = require(path.join(root, 'plugin/settings.js'));
 const TOML = '/data/configuration/user_interface/vinyltron/config.toml';
 const DEFAULTS = JSON.parse(read('plugin/config.json'));
-const PAGE = JSON.parse(read('plugin/UIConfig.json'));
+const PAGE = JSON.parse(read('plugin/settings-page.json'));
 const kew = {
     resolve: Promise.resolve.bind(Promise),
     defer: () => {
@@ -245,23 +245,14 @@ const tests = {
         await p.save('section_idle');
         assert.deepEqual([started, p.values.photo_manager_port], [1, 3020]);
     },
-    'an update takes effect without restarting Volumio': () => {
-        const folder = fs.mkdtempSync(path.join(require('os').tmpdir(), 'vinyltron-'));
-        try {
-            fs.copyFileSync(path.join(root, 'plugin/main.js'), path.join(folder, 'main.js'));
-            const release = n => {
-                fs.writeFileSync(path.join(folder, 'settings.js'), 'module.exports = ' + n + ';');
-                fs.writeFileSync(path.join(folder, 'index.js'), 'module.exports = function(c) { this.is = [c, require("./settings")]; };');
-            };
-            release(1);
-            const main = require(path.join(folder, 'main.js'));
-            assert.deepEqual(new main('context').is, ['context', 1]);
-            release(2);
-            assert.deepEqual(new (require(path.join(folder, 'main.js')))('context').is, ['context', 2]);
-        } finally {
-            fs.rmSync(folder, {recursive: true});
-        }
-        assert.equal(JSON.parse(read('plugin/package.json')).main, 'main.js');
+    'after an update the page asks for a restart': async () => {
+        const p = fresh();
+        p.plugin.version = '0.4.9';
+        const page = await p.plugin.getUIConfig();
+        assert.deepEqual(page.sections.filter(section => !section.hidden).map(section => section.id), ['section_restart']);
+        // The most fields any version before 0.5.0 filled in, section by section
+        [11, 6, 4, 4, 4, 8, 6].forEach((count, i) => assert.equal(page.sections[i].content.length, count));
+        ['section_scroll', 'section_ambient'].forEach(id => assert(page.sections.find(section => section.id === id).hidden));
     },
     'config.toml parsing': () => {
         const toml = '[a]\nx = "p # q"  # note\ny = [1, 2]\n\n[b] # second\nx = \'lit # eral\'\n';

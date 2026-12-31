@@ -26,6 +26,7 @@ Keep these in sync for every release:
    ```bash
    python3 -m py_compile *.py tools/*.py
    python3 -m json.tool plugin/UIConfig.json
+   python3 -m json.tool plugin/settings-page.json
    python3 -m json.tool plugin/config.json
    node -c plugin/index.js
    for t in tools/test-*.py; do python3 "$t"; done

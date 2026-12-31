@@ -26,10 +26,11 @@ jobs:
       - name: Validate plugin JSON
         run: |
           python3 -m json.tool plugin/UIConfig.json > /dev/null
+          python3 -m json.tool plugin/settings-page.json > /dev/null
           python3 -m json.tool plugin/config.json > /dev/null
 
       - name: Validate plugin JS syntax
-        run: node -c plugin/index.js && node -c plugin/settings.js && node -c plugin/main.js
+        run: node -c plugin/index.js && node -c plugin/settings.js
 
       - name: Mixed rotation scheduler checks
         run: |

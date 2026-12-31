@@ -20,7 +20,8 @@ echo "Copying $ZIP_PATH to ${PI_USER}@${PI_HOST}:${REMOTE_ZIP}..."
 scp "$ZIP_PATH" "${PI_USER}@${PI_HOST}:${REMOTE_ZIP}"
 
 echo "Installing plugin on ${PI_HOST}..."
-ssh -t "${PI_USER}@${PI_HOST}" "rm -rf ${REMOTE_DIR} && mkdir -p ${REMOTE_DIR} && python3 -m zipfile -e ${REMOTE_ZIP} ${REMOTE_DIR} && cd ${REMOTE_DIR} && if volumio plugin list 2>/dev/null | grep -q \"name: 'vinyltron'\"; then volumio plugin update; else volumio plugin install; fi"
+# Volumio runs the old plugin code until it restarts; the installer restarts the display itself.
+ssh -t "${PI_USER}@${PI_HOST}" "rm -rf ${REMOTE_DIR} && mkdir -p ${REMOTE_DIR} && python3 -m zipfile -e ${REMOTE_ZIP} ${REMOTE_DIR} && cd ${REMOTE_DIR} && if volumio plugin list 2>/dev/null | grep -q \"name: 'vinyltron'\"; then volumio plugin update; else volumio plugin install; fi && sudo systemctl restart volumio"
 
 echo ""
 echo "Done. Watch install/service logs with:"

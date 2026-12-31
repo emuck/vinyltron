@@ -60,11 +60,10 @@ If the store is unavailable or you need a specific build:
    already installed, use `volumio plugin update` instead; `install` fails with
    `Plugin vinyltron already exists` on an existing install.
 
-   After an update, restart both services to pick up the new code:
+   After an update, open the plugin's settings and press **Restart Now**, or restart Volumio over SSH:
 
    ```bash
    sudo systemctl restart volumio
-   sudo systemctl restart vinyltron
    ```
 
 3. Wait for `plugininstallend` in the output.

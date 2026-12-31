@@ -10,7 +10,8 @@ All notable Vinyltron changes are tracked here. Versions should match `VERSION`,
   in `config.toml`; see [Settings](docs/settings.md).
 - Saving a section confirms it, and names any value that could not be used. Before, Volumio said nothing.
 - Saving the Weather section without a valid location no longer switches to live weather at 0, 0.
-- A plugin update takes effect at once, on the settings page and on the display.
+- After an update, the display restarts with the new version, and the settings page offers a restart button
+  for the rest. Volumio runs the previous plugin code until then.
 - Edits made by hand in `config.toml` show on the settings page at once, and its comments are kept.
 - A clock and temperature can be drawn into the picture, over album art, photos and screensavers.
   Off by default; see [Clock and temperature](docs/clock-and-temperature.md). The simulator previews
