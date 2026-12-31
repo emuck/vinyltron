@@ -57,6 +57,9 @@ HTML = """<!doctype html>
       place-items: center;
       padding: 24px;
       min-width: 0;
+      position: sticky;
+      top: 0;
+      height: min(100vh, 720px);
     }
     aside {
       border-left: 1px solid var(--line);
@@ -579,6 +582,7 @@ HTML = """<!doctype html>
         opt.textContent = item.label;
         palette.appendChild(opt);
       }
+      fps.value = '15';
       updateLabels();
       await resetEngine();
       tick();
@@ -817,7 +821,6 @@ HTML = """<!doctype html>
       input.addEventListener('input', updateLabels);
     }
 
-    // Ambient changes never restart the picture underneath.
     loadMeta();
   </script>
 </body>
