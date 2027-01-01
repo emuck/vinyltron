@@ -24,7 +24,7 @@ The chassis is a single printed part. Two vertical rails bolt to the panel's rea
 columns using the magnetic screws that ship with the display. Raised 9mm seat rings clock up
 the magnet standoff height so everything clamps flush. A crossbar carries the Pi on M2.5
 thread-forming standoffs. Wedge feet set a 10° backward lean, coplanar by construction. No
-bezel — the panel floats edge-to-edge. PLA or PETG, 0.2mm, 15% infill, no supports, ~75g.
+bezel: the panel floats edge-to-edge. PLA or PETG, 0.2mm, 15% infill, no supports, ~75g.
 
 Tested with the Seengreat P3(2121)-32S panel (boss columns ±86.5mm, holes at y=0 / y=73mm).
 The Adafruit RGB Matrix Bonnet is optional but recommended. Hardware needed: 4× M4 magnetic
@@ -32,7 +32,7 @@ screws (the ones that ship with the panel) and 4× M2.5 screws (thread into 2.2m
 no inserts needed).
 
 The OpenSCAD source is included on the Printables page. Boss coordinates and lean angle are
-named variables at the top of the file — two edits regenerates the part for a different panel
+named variables at the top of the file, so two edits regenerate the part for a different panel
 revision.
 
 ## Raspberry Pi
@@ -77,7 +77,8 @@ For Bonnet wiring:
 
 Required:
 
-- Close the Bonnet's E-address solder jumper for 64-row HUB75E panels.
+- Close the Bonnet's E-address solder jumper for 64-row HUB75E panels. On the tested panel,
+  bridge **E** to **8**. Without it the picture is banded.
 - Install the GPIO4-to-GPIO18 quality jumper for `adafruit-hat-pwm` quality mode.
 - Use `Matrix Mapping = Bonnet PWM` in the plugin when that jumper is installed.
 
@@ -136,5 +137,5 @@ sudo examples-api-use/demo \
 ## Waveshare DSI Touch Display
 
 The tested Waveshare 5-inch capacitive touch display is the DSI variant and does not
-conflict with the Bonnet GPIO pins. DSI uses the dedicated MIPI DSI connector; touch I2C
+conflict with the Bonnet GPIO pins. DSI uses the dedicated MIPI DSI connector, and touch I2C
 on GPIO 2/3 does not conflict with the matrix output path.

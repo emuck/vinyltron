@@ -13,21 +13,21 @@ Confirm the hardware basics first:
 - Separate 5V high-current supply for the matrix
 - Bonnet E-address jumper closed for 64-row panels, if using the Bonnet
 - GPIO4-to-GPIO18 quality jumper installed if using Bonnet `adafruit-hat-pwm` quality mode
-- SSH access to the Pi (enabled in Volumio under `Settings -> System`) — required for
-  the ZIP install path and post-install troubleshooting; not needed for the plugin store path
+- SSH access to the Pi, only for the ZIP install and for troubleshooting. Open
+  `http://volumio.local/dev` and press **Enable** under **SSH**. User and password are both `volumio`
 
 See [hardware setup](hardware.md) for wiring, power, and Bonnet details.
 
 ## Install from the Plugin Store (recommended)
 
-> The store and the latest release zip are at 0.3.0; this guide describes 0.5.0. **Version 0.3.0 turns off onboard and HDMI audio even if you are using it, so select a USB or I2S
+> The store and the latest release zip are at 0.3.0. This guide describes 0.5.0. **Version 0.3.0 turns off onboard and HDMI audio even if you are using it, so select a USB or I2S
 > output before installing.** The audio check and PWM Status come with 0.5.0.
 
-1. Open the Volumio web UI and go to **Plugins → User Interface**.
-2. Find **Vinyltron** and click **Install**.
+1. To see beta plugins, open `http://volumio.local/dev` and turn on **Plugins test mode**.
+2. In the Volumio web UI, go to **Plugins → User Interface**, open **Vinyltron**, choose the beta version and
+   install it.
 3. Wait for the install to complete, then reboot if prompted (the installer
-   configures boot files for matrix PWM — a reboot is required for those to
-   take effect).
+   configures boot files for matrix PWM, which take effect after a reboot).
 
 The installer:
 
@@ -56,21 +56,16 @@ If the store is unavailable or you need a specific build:
    ```
 
    `volumio plugin install` shows an unverified-plugin warning and asks
-   `Do you want to install this plugin anyway?` — answer `y`. If Vinyltron is
-   already installed, use `volumio plugin update` instead; `install` fails with
+   `Do you want to install this plugin anyway?` Answer `y`. If Vinyltron is
+   already installed, use `volumio plugin update` instead, because `install` fails with
    `Plugin vinyltron already exists` on an existing install.
 
-   After an update, open the plugin's settings and press **Restart Now**, or restart Volumio over SSH:
-
-   ```bash
-   sudo systemctl restart volumio
-   ```
-
 3. Wait for `plugininstallend` in the output.
-4. Reboot if the install output says boot configuration changed.
+4. After an update, open the plugin's settings and press **Restart Now**, which reboots the player. After a
+   first install, reboot if the output says boot configuration changed.
 
 If you have this repo cloned, `./tools/install-volumio-plugin-zip.sh [host] [zip]`
-does steps 2–3 automatically, choosing `install` or `update` based on whether
+copies and installs it, choosing `install` or `update` based on whether
 Vinyltron is already installed.
 
 ## Boot Configuration
@@ -105,7 +100,7 @@ The installer records whether it added the kernel blacklist and removes only its
 edits are preserved because their ownership cannot be determined safely. To restore
 onboard audio after uninstalling an older version, review and remove legacy
 `dtparam=audio=off` and `snd_bcm2835` blacklist arguments, then reboot. Compare old
-backups if available; do not blindly overwrite later boot configuration changes.
+backups if available, and do not blindly overwrite later boot configuration changes.
 
 ## First Settings Check
 
@@ -118,6 +113,7 @@ After install and reboot:
    - `Direct GPIO` if wiring the panel directly to the Pi
 3. Confirm **Rotation** matches the mounted panel orientation.
 4. Under **When Idle**, press **Open Photo Manager** to add your own photos.
+5. For a clock over the picture, switch on **Clock and Temperature** under **On Top of the Picture**.
 
 [Settings](settings.md) describes the whole page.
 
@@ -139,4 +135,4 @@ Uninstall removes the service, sudoers entry, runtime PWM status, the exact plug
 module rule, its marked boot block, and the Debian backports source it added (unless that file
 has been changed since). Modified rules and unrelated boot settings are
 preserved. User config/photos remain under `/data`. Reboot after uninstall to apply
-audio changes. Older boot edits/backups remain; see Boot Configuration above.
+audio changes. Older boot edits/backups remain. See Boot Configuration above.

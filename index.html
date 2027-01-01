@@ -3,13 +3,13 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Vinyltron — a now-playing display for Volumio, on a 64×64 LED panel</title>
-<meta name="description" content="Vinyltron is an open-source Volumio plugin for a Raspberry Pi and a 64×64 HUB75 LED panel: album art while music plays; a world tour, weather or a cellular automaton when it doesn't. MIT licensed, no cloud.">
+<title>Vinyltron: a now-playing display for Volumio, on a 64×64 LED panel</title>
+<meta name="description" content="Vinyltron is an open-source Volumio plugin for a Raspberry Pi and a 64×64 HUB75 LED panel: album art while music plays, and a world tour, weather or a cellular automaton when it doesn't. MIT licensed, no cloud.">
 <meta name="theme-color" content="#090a0c">
 <meta name="color-scheme" content="dark">
 <link rel="canonical" href="https://emuck.github.io/vinyltron/">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Vinyltron — 4,096 LEDs, one Raspberry Pi, your music">
+<meta property="og:title" content="Vinyltron: 4,096 LEDs, one Raspberry Pi, your music">
 <meta property="og:description" content="An open-source Volumio plugin that turns a 64×64 LED panel into a now-playing display, and into a small world tour when the music stops.">
 <meta property="og:url" content="https://emuck.github.io/vinyltron/">
 <meta property="og:image" content="https://emuck.github.io/vinyltron/docs/images/vinyltron.jpg">
@@ -198,7 +198,7 @@ footer p+p{margin-top:.6rem}
       <div><strong>4,096</strong><span>LEDs, 64 columns by 64 rows</span></div>
       <div><strong>3 mm</strong><span>pixel pitch (P3), a 192 mm square panel</span></div>
       <div><strong>1/32</strong><span>scan, timed by the Pi's PWM hardware for a steady image</span></div>
-      <div><strong>~$65</strong><span>panel, Bonnet and power supply; bring a Pi</span></div>
+      <div><strong>~$65</strong><span>panel, Bonnet and power supply, bring a Pi</span></div>
     </div>
   </div>
 </section>
@@ -215,6 +215,7 @@ footer p+p{margin-top:.6rem}
           <li><b>Format badge</b> for a few seconds on each new album: <code>DSD64</code>, <code>24/96</code>, <code>FLAC</code>, <code>MP3</code>. With Volumio's FM/DAB radio plugin it names the broadcast format instead (<code>FM</code>, <code>DAB</code>).</li>
           <li><b>Progress strip</b> along the bottom edge, in any height and color you like.</li>
           <li><b>Scrolling title, artist and album</b> on a black strip at the bottom, in a crisp pixel font, whenever you want the details.</li>
+          <li><b>Clock and temperature</b> drawn into the picture, lit by its own colors. Always there, or now and then. Sun, moonlight, rain and snow join in.</li>
         </ul>
       </div>
       <figure>
@@ -233,23 +234,23 @@ footer p+p{margin-top:.6rem}
     <div class="gallery">
       <figure><div class="panel"><div class="led"><img src="docs/images/screenshot-globe.png" width="512" height="512" loading="lazy" alt="A wireframe globe showing Africa and Europe"></div></div><figcaption>Globe · simulator</figcaption></figure>
       <figure><div class="panel"><div class="led"><img src="docs/images/screenshot-brians-brain.png" width="512" height="512" loading="lazy" alt="Cyan and amber cells from the Brian's Brain automaton"></div></div><figcaption>Brian's Brain · simulator</figcaption></figure>
-      <figure><div class="panel"><div class="led"><img src="docs/images/screenshot-gray-scott.png" width="512" height="512" loading="lazy" alt="Blue and red coral-like shapes from a Gray-Scott reaction-diffusion model"></div></div><figcaption>Gray-Scott · simulator</figcaption></figure>
+      <figure><div class="panel"><div class="led"><img src="docs/images/screenshot-gray-scott.png" width="512" height="512" loading="lazy" alt="Blue and red coral-like shapes from a Gray-Scott reaction-diffusion model"></div></div><figcaption>Reaction-Diffusion · simulator</figcaption></figure>
       <figure><div class="panel"><div class="led"><img src="docs/images/screenshot-weather-day.png" width="512" height="512" loading="lazy" alt="Pixel-art weather readout for a clear day"></div></div><figcaption>Weather, day · simulator</figcaption></figure>
       <figure><div class="panel"><div class="led photo"><img src="docs/images/vinyltron-weather-night.jpg" width="512" height="512" loading="lazy" alt="Photograph of the panel showing a night weather readout with a moon phase"></div></div><figcaption>Weather, night · photograph</figcaption></figure>
-      <figure><div class="panel"><div class="led"><img src="docs/images/screenshot-weather-aqi.png" width="512" height="512" loading="lazy" alt="Pixel-art air quality readout with a color-coded index"></div></div><figcaption>Weather, air quality · simulator</figcaption></figure>
+      <figure><div class="panel"><div class="led"><img src="docs/images/screenshot-clock.png" width="512" height="512" loading="lazy" alt="The time in frosted numerals, drawn into a picture of a sunset"></div></div><figcaption>Clock in the picture · simulator</figcaption></figure>
     </div>
     <p class="cap" style="margin-top:1rem">Simulator images are rendered from the 64×64 frames the panel shows. Photographs are the real panel.</p>
     <ul class="engines">
       <li><b>Brian's Brain</b> <span>three-state cellular automaton</span></li>
       <li><b>Langton's Ant</b> <span>several ants, emergent highways</span></li>
       <li><b>Chaos Game</b> <span>a slowly rotating Sierpiński triangle</span></li>
-      <li><b>Gray-Scott</b> <span>reaction-diffusion: coral, spots, worms</span></li>
+      <li><b>Reaction-Diffusion</b> <span>the Gray-Scott model: coral, spots, worms</span></li>
       <li><b>Lissajous</b> <span>an orbit trail with slow phase drift</span></li>
       <li><b>Gravity Ballet</b> <span>orbiting bodies with fading trails</span></li>
       <li><b>Rain on Glass</b> <span>droplets that merge and run</span></li>
       <li><b>Radar Garden</b> <span>a sweep that reveals the current cover</span></li>
       <li><b>Globe</b> <span>see below</span></li>
-      <li><b>Weather</b> <span>Open-Meteo, no API key; temperature, wind or AQI, moon phase</span></li>
+      <li><b>Weather</b> <span>Open-Meteo, no API key. Temperature, wind or AQI, moon phase</span></li>
       <li><b>Your photos</b> <span>one, a folder, or a shuffle</span></li>
       <li><b>Mixed rotation</b> <span>any of the above, in turn or shuffled</span></li>
     </ul>
@@ -265,7 +266,7 @@ footer p+p{margin-top:.6rem}
         <p class="intro">A wireframe Earth turns to a place, then flies in from globe to country to city, with coastlines, rivers and lakes sharpening on the way down. Out of the box it tours 330 capitals and major cities.</p>
         <p class="intro">Add your photos and it tours <em>your</em> places instead. Upload them from your phone: Vinyltron reads where and when each was taken, names the town, and shows the picture when the globe arrives. Group trips into albums and choose which one plays.</p>
         <ul class="bullets">
-          <li><b>Private by design.</b> Photos and locations stay on your player. Town names come from a built-in list of 7,296 places.</li>
+          <li><b>Private by design.</b> Photos and locations stay on your player. Photos are named from a built-in list of 65,000 towns. Only a place name you search for goes out, to Open-Meteo.</li>
           <li><b>Works offline.</b> <a href="https://www.naturalearthdata.com/">Natural Earth</a> maps are built in, at three levels of detail.</li>
           <li><b>Smooth on a Pi 3B.</b> 15 frames a second, even with a 1,000-place photo book.</li>
           <li><b>Make it yours.</b> Optional glass-globe view and live day/night shading.</li>
@@ -312,15 +313,15 @@ footer p+p{margin-top:.6rem}
   <div class="wrap">
     <p class="kicker">B3 · Install</p>
     <h2>Install. Reboot. Configure.</h2>
-    <p class="intro">Vinyltron is in the Volumio plugin store on the beta channel. Find it under <em>Plugins → User Interface</em> and install. Setup is automatic: reboot when asked, then choose your panel mapping and idle mode in the plugin's settings.</p>
+    <p class="intro">Vinyltron is in the Volumio plugin store on the beta channel. Turn on <em>Plugins test mode</em> at <code>http://volumio.local/dev</code>, find it under <em>Plugins → User Interface</em>, and install. Setup is automatic: reboot when asked, then choose your panel mapping and what shows when idle in the plugin's settings.</p>
 <pre><span class="c"># in the Volumio web UI</span>
 Plugins → User Interface → Vinyltron → Install
 <span class="c"># reboot when prompted: this applies the PWM boot settings</span>
 <span class="p">$</span> sudo reboot
-<span class="c"># then: Plugins → Vinyltron → matrix mapping, rotation, idle mode</span>
+<span class="c"># then: Plugins → Vinyltron → matrix mapping, rotation, when idle</span>
 <span class="c"># the Photo Manager is at http://volumio.local:3018/photos</span></pre>
     <p class="intro" style="margin-top:1.4rem">No store access, or want a specific build? Install the zip from the <a href="https://github.com/emuck/vinyltron/releases/latest">latest release</a>. The full walkthrough is in the <a href="https://github.com/emuck/vinyltron/blob/main/docs/install.md">install guide</a>, with wiring and power in the <a href="https://github.com/emuck/vinyltron/blob/main/docs/hardware.md">hardware guide</a>.</p>
-    <p class="intro lo" style="margin-top:1rem">The store currently has version 0.3.0. Globe, Mixed rotation, radio badges and scrolling titles arrive with 0.5.0, now a release candidate.</p>
+    <p class="intro lo" style="margin-top:1rem">The store currently has version 0.3.0. Globe, Mixed rotation, the clock, radio badges and scrolling titles arrive with 0.5.0, now a release candidate.</p>
     <div class="callout"><b>Before you install:</b> play your music through a USB or I²S DAC. The panel uses the Pi's onboard audio hardware for its timing, so headphone and HDMI sound are turned off. The Photo Manager opens without a login, for use on your home network.</div>
   </div>
 </section>

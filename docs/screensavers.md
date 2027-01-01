@@ -3,7 +3,7 @@
 Vinyltron can use an animated screensaver as the idle fallback instead of a static image.
 When Volumio provides artwork and artwork display is enabled, a new album returns the
 matrix to album art. With **While Music Plays** set to **Album Art, Then Idle**, the screensaver
-returns after the chosen time; later tracks from the same album do not restart it.
+returns after the chosen time. Later tracks from the same album do not restart it.
 
 ## How To Enable
 
@@ -66,7 +66,7 @@ Globe is part of the Random engine rotation. Its settings live in `[globe]` in
 ```toml
 [globe]
 palette = "amber"        # amber | shared | cyan_amber | green_magenta | blue_red | white_violet
-fps = 15                 # replaces [screensaver].fps for this engine; clamped to 2-24
+fps = 15                 # replaces [screensaver].fps for this engine, 2-24
 spin_seconds = 60
 tilt_degrees = 23.4
 graticule_degrees = 30   # 0 disables
@@ -101,7 +101,7 @@ photo_seconds = 4
 max_photos = 3
 ```
 
-The plugin's **Speed** setting does not affect Globe. The **Palette** setting affects it
+The plugin's **Speed** setting does not affect Globe. The **Colors** setting affects it
 only when set to `Random`, or when `[globe].palette = "shared"`. Brightness values apply
 before the display's gamma correction, so dim elements look much fainter on the panel
 than in the simulator.
@@ -115,13 +115,12 @@ Geometry is [Natural Earth](https://www.naturalearthdata.com/) 1:110m, 1:50m and
 
 A photo book is a folder with a `places.json` file and a `photos/` folder. On the player it
 is `Vinyltron/places/` on the **Internal Storage** network share (`data_dir`). It stays on the
-player: photos go from your phone to the player over your own network, and nothing is sent to
-an internet service. Plugin updates leave it alone.
+player: photos go from your phone to the player over your own network. Plugin updates leave it alone.
 
 #### Albums
 
 Every place belongs to one album, so different collections stay apart. On the Photo Manager's
-**Globe** tab, **Show on the globe** picks one album, or all of them; the globe changes
+**Globe** tab, **Show on the globe** picks one album, or all of them. The globe changes
 straight away. Choose or type the album when adding photos, and move a place with **Edit**.
 Places that name no album are in **My Photos**.
 
@@ -129,7 +128,7 @@ Places that name no album are in **My Photos**.
 
 Open the [Photo Manager](install.md) (under **When Idle** in the plugin settings) and either:
 
-- on the **Globe** tab, tap **Add Photos to Globe**; or
+- on the **Globe** tab, tap **Add Photos to Globe**, or
 - on the **Idle Photos** tab, add photos as usual: **Add to Globe photo book** is ticked, so
   they are used in both places. Untick it first to keep them out of the book.
 
@@ -139,12 +138,12 @@ an offline list (the town is left out when it is over 50 km away, and the region
 location, you search for a town, island, beach or national park, such as `Lagos, Portugal` or
 `Portland, OR`. For anywhere else, paste its coordinates from Google Maps, such as
 `11.985, 121.906`. Your browser sends the name you type to
-[Open-Meteo](https://open-meteo.com/) to search; photos and their locations stay on the player.
+[Open-Meteo](https://open-meteo.com/) to search. Photos and their locations stay on the player.
 Without internet, the search covers the towns in the player's own list. The **Globe** tab lists the places, where you can rename,
 redate, move or delete them. The Photo Manager has no password: anyone on your network can
 see and change these places.
 
-The player keeps only a 64x64 copy of each photo, without its metadata; the book itself records
+The player keeps only a 64x64 copy of each photo, without its metadata. The book itself records
 each place's coordinates and dates. The previous version of `places.json` is saved as
 `places.json.bak`. Deleting a place also deletes its photos, so restoring the backup brings back
 the place but not those photos.
@@ -164,11 +163,11 @@ the place but not those photos.
 |---|---|
 | `lat`, `lng` | Required. South and west are negative. |
 | `name`, `city`, `state`, `country` | Scroll along the bottom. US places show the state code. |
-| `date` | `YYYY-MM-DD` or `YYYY-MM`; shown as `Jun 2025`. |
+| `date` | `YYYY-MM-DD` or `YYYY-MM`, shown as `Jun 2025`. |
 | `dates`, `visits` | Optional: every visit date (for `on_this_day`), and a count (brighter dot). |
 | `album` | Optional album name. |
-| `source` | Optional. A tool that rebuilds a book can set it (for example `import`); the Photo Manager changes it to `edited` when you change the place, so a rebuild can keep your changes. |
-| `photos` | File names in `photos/`. JPEG or PNG, any size; they are turned upright and cropped square. For iPhone HEIC files, use the Photo Manager. |
+| `source` | Optional. A tool that rebuilds a book can set it (for example `import`). The Photo Manager changes it to `edited` when you change the place, so a rebuild can keep your changes. |
+| `photos` | File names in `photos/`. JPEG or PNG, any size. They are turned upright and cropped square. For iPhone HEIC files, use the Photo Manager. |
 
 Every place is a dot on the globe. The tour visits the places that have photos (all places if
 none do) and draws from the album chosen under **Show on the globe**, or from every album.
@@ -180,7 +179,7 @@ a turn (up to the last 20 visits, or 30 in `recent` mode). When home and abroad 
 (below), this applies within the group chosen for that visit.
 
 - `even` (default): every place has equal odds, whatever the visit counts.
-- `on_this_day`: places visited on today's date in any year; if there are none, as `even`.
+- `on_this_day`: places visited on today's date in any year, or as `even` if there are none.
 - `recent`: the 30 places with the latest visit, newest first, round and round.
 
 `prefer_photos` limits all three modes to places that have photos, when any do.
@@ -192,7 +191,7 @@ By default every place has equal odds. To visit one country more often, set both
 
 ```toml
 home_country = "United States"   # a country name or code such as US, UK
-home_share = 0.66                # 0 to 1; the share of visits to that country
+home_share = 0.66                # 0 to 1, the share of visits to that country
 ```
 
 Each visit first picks home or abroad (66% home here), then a place at random within that
@@ -206,13 +205,14 @@ group, so a place visited once is as likely as one visited often. Notes:
   places. Clear `home_country` for such an album.
 - It only applies to `pick_mode = "even"`.
 - Leave `home_country` empty to turn it off.
+
 Changes made in the Photo Manager reach the running globe a few seconds after you stop editing
-(the player reloads once, eight seconds after the last edit; choosing another album
+(the player reloads once, eight seconds after the last edit, and choosing another album
 reloads it at once). A file you edit by hand is picked up at the next reset (`[screensaver]
 reset_seconds`), or when the player restarts. If it has a mistake, the log says where and the city
 tour carries on. A photo that is a link to another file is ignored.
 
-The characters shown are those of the Latin pixel font; others are left out.
+The characters shown are those of the Latin pixel font. Others are left out.
 
 Preview a book with `python3 tools/matrix-sim.py --globe-data FOLDER`.
 
@@ -229,7 +229,7 @@ python3 /data/plugins/user_interface/vinyltron/vinyltron/photo_book.py check pho
 ```
 
 It prints the date and location it finds, or `NOT FOUND`. (Reading HEIC needs `heif-convert`,
-which the installer adds when it can reach the Debian backports source; check with
+which the installer adds when it can reach the Debian backports source. Check with
 `which heif-convert`.) On a computer with this repository, run `python3 photo_book.py check
 photo.heic` from its top folder instead.
 
@@ -260,7 +260,7 @@ You can always choose the town by hand instead.
 
 With `--places 1000` (a photo book's dots, text and photos): spinning 29.9 ms mean /
 34.0 ms p95, city zoom 41.0 ms p95, full cycle 34.9 ms p95 and 62.3 ms max. Photos are
-decoded in the background; a 12 megapixel JPEG takes about 0.1 s and a PNG about 1.5 s.
+decoded in the background. A 12 megapixel JPEG takes about 0.1 s and a PNG about 1.5 s.
 
 Glass globe and day/night together roughly double the spinning cost (44 ms mean).
 
@@ -282,10 +282,10 @@ a softly drifting background glow. All palettes and Random selection are support
 
 Four colored bodies orbit a heavier star, leaving fading trails and bright white heads.
 All five bodies attract one another using softened Newtonian gravity and velocity-Verlet
-integration. Close encounters are softened to avoid extreme accelerations; the camera
+integration. Close encounters are softened to avoid extreme accelerations. The camera
 follows the central star. This is a stylized gravitational system, not a model of a
 particular solar system. Speed controls simulation playback rate. Each reset seeds new
-orbital phases and speeds; all palettes and Random selections are supported.
+orbital phases and speeds. All palettes and Random selections are supported.
 
 ## Brian's Brain
 
@@ -375,18 +375,18 @@ concentration is mapped through a color gradient using the selected palette, giv
 reaction is most active.
 
 Advanced tuning controls the feed rate, kill rate, and grid scale. Lower kill values tend
-to produce faster-spreading "worm" patterns; higher values tend toward more static spots.
+to produce faster-spreading "worm" patterns. Higher values tend toward more static spots.
 
 ## Lissajous
 
-Lissajous draws a parametric Lissajous figure — the path traced by a point whose x and y
+Lissajous draws a parametric Lissajous figure, the path traced by a point whose x and y
 coordinates follow independent sinusoidal oscillations at different frequencies. The default
 frequency ratio is 3:2, producing a smooth three-lobed orbit. Older pixels fade out, leaving
 a glowing trail that retains the figure's shape while the phase drifts slowly over time.
 
 The figure is fully redrawn each frame from a parametric equation, so there is no grid to
 reset. The starting phase and drift direction come from the seed, and the pattern then changes
-continuously through phase drift. Speed controls the drift rate; a slower setting extends the
+continuously through phase drift. Speed controls the drift rate. A slower setting extends the
 visible trail.
 
 Advanced tuning controls the frequency ratio (`freq_a`, `freq_b`), trail fade rate, and
@@ -397,9 +397,9 @@ drift speed.
 The Volumio plugin UI only exposes controls that make sense across screensavers:
 
 - screensaver engine
-- palette
+- colors
 - speed
-- reset interval
+- how often it changes
 
 Engine-specific tuning stays in the daemon config file for advanced users:
 

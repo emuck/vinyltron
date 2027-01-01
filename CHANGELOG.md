@@ -11,14 +11,14 @@ Release candidate for 0.5.0.
 
 - The settings page is reorganized: what shows, what is drawn on top, then the panel. Options appear once
   they apply, so a new install shows half as many. Your settings carry over. Less common ones are now only
-  in `config.toml`; see [Settings](docs/settings.md).
+  in `config.toml`. See [Settings](docs/settings.md).
 - Saving a section confirms it, and names any value that could not be used. Before, Volumio said nothing.
 - Saving the Weather section without a valid location no longer switches to live weather at 0, 0.
 - After an update, the display restarts with the new version, and the settings page offers a restart button
   for the rest. Volumio runs the previous plugin code until then.
 - Edits made by hand in `config.toml` show on the settings page at once, and its comments are kept.
 - A clock and temperature can be drawn into the picture, over album art, photos and screensavers.
-  It can stay, or come and go every so often. Off by default; see
+  It can stay, or come and go every so often. Off by default. See
   [Clock and temperature](docs/clock-and-temperature.md). The simulator previews every option and
   copies the settings for `config.toml`.
 - The Photo Manager finds villages, islands, beaches and national parks, by searching Open-Meteo for

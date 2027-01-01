@@ -14,13 +14,13 @@ http://volumio.local:3018/photos
 The address is an example: use your player's own name or IP address if `volumio.local` does not
 resolve. The manager listens on every network interface of the Pi and has no password, so
 anyone who can reach the port can see and change your photos. It is meant for a trusted home
-network; do not forward the port from your router.
+network. Do not forward the port from your router.
 
 If the default port is already used by another service on the Pi:
 
 - **When Idle** in Vinyltron Settings shows **Photo Manager Problem**.
 - Journald logs an error similar to `photo manager server failed: ... EADDRINUSE`.
-- The matrix daemon can still run; only the photo manager is unavailable.
+- The matrix daemon can still run. Only the photo manager is unavailable.
 
 Fix:
 
@@ -32,9 +32,9 @@ Fix:
 
 The photo manager restarts on the new port immediately. No full plugin restart is needed.
 
-## Idle Images Do Not Appear
+## Photos Do Not Appear
 
-Check the configured idle folder:
+Check the photo folder:
 
 ```bash
 ls -la /data/INTERNAL/Vinyltron/idle-images
@@ -42,12 +42,11 @@ ls -la /data/INTERNAL/Vinyltron/idle-images
 
 Expected behavior:
 
-- **Built-in Idle Image** uses the bundled `assets/idle.png`.
-- **Selected Folder Image** uses the selected image from the configured folder.
-- **Random Folder Image** chooses a supported image from the configured folder when the
-  display enters idle state.
+- **Built-in Picture** uses the bundled `assets/idle.png`.
+- **One Photo** uses the one chosen under **Photo**.
+- **Random Photos** picks a supported image from the folder when the display goes idle.
 - **Screensaver** animates the selected generated display instead of loading an image file.
-- Empty folders, missing selected files, and corrupt files fall back to `assets/idle.png`.
+- Empty folders, missing photos, and corrupt files fall back to `assets/idle.png`.
 
 Useful logs:
 
@@ -65,19 +64,19 @@ Look for:
 ## Photo Uploads Fail
 
 The web photo manager writes uploads to a temporary file and converts them to a small 64x64
-PNG. Idle photos go through the bundled `photo_upload_convert.py` helper into the idle folder;
-photos for the Globe go through `photo_book.py` into the photo book.
+PNG. Idle photos go through the bundled `photo_upload_convert.py` helper into the idle folder.
+Photos for the Globe go through `photo_book.py` into the photo book.
 
 The player has under 1 GB of memory to share with Volumio, so the Photo Manager keeps uploads
 small. By default a photo can be up to 24 MB and 24 megapixels (a JPEG may have four times as
 many pixels, because it is decoded at a fraction of its size), and photos are converted one at
 a time with up to three more waiting. A photo over a limit is refused with a message, and when
-too many are waiting the page says the player is busy; wait a moment and add it again. A phone
-photo taken at the full 48 megapixels works as a JPEG; as HEIC or PNG it is over the limit, so
+too many are waiting the page says the player is busy. Wait a moment and add it again. A phone
+photo taken at the full 48 megapixels works as a JPEG. As HEIC or PNG it is over the limit, so
 use the phone's JPEG or 12-megapixel setting. (Sizes are in MiB. A progressive or very
 narrow JPEG does not get the fourfold pixel allowance.) To change the limits, edit the
 `[photo_manager]` section of `config.toml` (add it only if it is missing, after an update from an
-older version; the values shown are the defaults) and save; no restart is needed:
+older version, the values shown are the defaults) and save. No restart is needed:
 
 ```toml
 [photo_manager]
@@ -90,10 +89,10 @@ Raising these can make a photo too big for the converter's memory ceiling, or le
 short of memory.
 
 HEIC photos take a while on a Pi 3B: about half a minute for 12 megapixels. WebP photos need a
-Pillow built with WebP support, which some players lack; save those as JPEG.
+Pillow built with WebP support, which some players lack. Save those as JPEG.
 
 HEIC/HEIF uploads use `heif-convert` from `libheif-examples`. `install.sh` installs that
-tool from `bookworm-backports` when available; if backports was unreachable during
+tool from `bookworm-backports` when available. If backports was unreachable during
 install and no converter was already there, HEIC uploads fail with a conversion error while
 JPEG/PNG uploads still work.
 The photo manager runs inside Volumio, so look in Volumio's log for the exact converter error:
@@ -154,6 +153,19 @@ See [Radio and scrolling text](radio-and-scrolling.md) for what each setting doe
   already given way to the idle display.
 - `scroll_pause_seconds` in `config.toml` is not very long. The line rests that many seconds between passes.
 
+## Clock Or Temperature Does Not Appear
+
+Under **On Top of the Picture**, check that **Clock and Temperature** is on, then:
+
+- **Clock: Appears** may be set to come and go, with nothing in between.
+- The temperature needs a location in the **Weather** section and an internet connection. It waits for the
+  first forecast, and goes away if none has arrived for three hours.
+- Neither is drawn over the weather display, or over album art with `when = "idle"` in `config.toml`.
+- A tall progress bar with scrolling text can leave too little room.
+- If the time is wrong, check the time zone set in Volumio.
+
+See [Clock and temperature](clock-and-temperature.md) for every setting.
+
 ## Matrix Is Blank
 
 During boot, a blank matrix can be normal. Vinyltron keeps the matrix uninitialized until
@@ -182,8 +194,8 @@ journalctl -u vinyltron -n 200 --no-pager
 
 ## Onboard Or HDMI Audio Is Missing After Uninstall
 
-New installations remove their owned module block and marked boot additions on uninstall;
-reboot afterward. Older releases left audio-disable lines and command-line blacklists
+New installations remove their owned module block and marked boot additions on uninstall.
+Reboot afterward. Older releases left audio-disable lines and command-line blacklists
 behind. These legacy settings and administrator-modified rules are preserved. Review the
 [boot cleanup guidance](install.md#boot-configuration) rather than replacing whole boot
 files with old backups.

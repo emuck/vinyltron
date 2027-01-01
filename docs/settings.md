@@ -7,14 +7,14 @@ display works: what it shows, what is drawn on top, then the panel itself. Optio
 |---|---|
 | **Power and Brightness** | On and off, brightness, daily schedule |
 | **While Music Plays** | Album art, album art for a while, or the idle display |
-| **When Idle** | Built-in picture, your photos, a screensaver, weather, or [Mixed Rotation](mixed-rotation.md); the Photo Manager |
+| **When Idle** | Built-in picture, your photos, a screensaver, weather, or [Mixed Rotation](mixed-rotation.md), and the Photo Manager |
 | **Screensaver** | [Which one](screensavers.md), its colors, speed and how often it changes |
 | **Weather** | [Location and units](weather.md), also used for the temperature with the clock |
 | **On Top of the Picture** | [Clock and temperature](clock-and-temperature.md), [scrolling text](radio-and-scrolling.md#scrolling-text), format badge, progress bar |
 | **Hardware** | Rotation, wiring, refresh limit, gamma |
 
 Each section has its own **Save**, and Volumio confirms it. A value that cannot be used is named and left as
-it was. Only a change of rotation, matrix mapping or refresh limit restarts the display.
+it was, and the rest is saved. Most numbers outside their range are brought into it. Only a change of rotation, matrix mapping or refresh limit restarts the display.
 
 ## Playing Music Outside the Schedule
 
@@ -34,7 +34,7 @@ Less common settings are only in the player's `config.toml`. The page never chan
 | `[overlays]` | `badge_duration` | 10 | Seconds the format badge stays |
 | | `progress_bar_background` | `[]` | Color of the unplayed part, such as `[40, 40, 40]`. Empty shows the picture. |
 | | `scroll_offset` | 2 | Rows below the scrolling text. Raise it to keep the Globe's place names clear. |
-| | `scroll_pause_seconds` | 20 | Rest between passes; 0 repeats without a break |
+| | `scroll_pause_seconds` | 20 | Rest between passes. 0 repeats without a break |
 | `[ambient]` | | | [Style, place and strength of the clock](clock-and-temperature.md#all-settings) |
 | `[globe]` | | | [Everything about the Globe](screensavers.md#globe) |
 | `[photo_manager]` | | | Upload limits |

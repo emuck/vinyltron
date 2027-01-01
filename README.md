@@ -27,7 +27,7 @@ foundation for it.
 - Pause, stop, track-change, reboot, and reconnect handling that avoids flashing stale art
 - Optional progress strip with configurable height and RGB colors
 - Optional compact format overlay for bitrate, sample rate, lossless, and DSD labels
-- Radio labels for the `rtlsdr_radio` Volumio plugin (FM and DAB; [HD Radio needs a version not
+- Radio labels for the `rtlsdr_radio` Volumio plugin (FM and DAB, [HD Radio needs a version not
   released yet](docs/radio-and-scrolling.md#which-radio-plugin)), and an optional
   [scrolling title, artist and album line](docs/radio-and-scrolling.md)
 - Optional [clock and temperature](docs/clock-and-temperature.md) drawn into album art, photos and
@@ -36,23 +36,22 @@ foundation for it.
   screensavers, or a weather display
 - Nine screensavers, including Globe, Gravity Ballet, Rain on Glass, and image-scanning Radar
   Garden, with independent Random engine and palette choices at each reset interval
-- Mixed Rotation with a shared slot duration and Sequential or Shuffle order across
+- Mixed Rotation with a shared slot duration and In Order or Shuffle across
   enabled photos, screensavers, weather, and active album art
 - [Globe screensaver](docs/screensavers.md#globe) that tours world cities, or your own
   geotagged photos grouped in albums, with no internet connection needed
 - Phone-friendly photo manager for adding, selecting, deleting, and randomizing idle photos,
   with a configurable port if it conflicts with another service
 - Daily display schedule for photo-frame use when music is not playing
-- Volumio settings UI for display, idle image, screensaver, weather, hardware, and power
-  controls
+- One [settings page](docs/settings.md) in Volumio for all of it
 
 ## Display modes
 
-| Album art | Weather — clear day _(sim)_ | Weather — AQI _(sim)_ |
+| Album art | Weather, clear day _(sim)_ | Weather, AQI _(sim)_ |
 |:---:|:---:|:---:|
 | <img src="docs/images/vinyltron-playing.jpg" width="220" alt="Dark Side of the Moon on the LED matrix with DSD64 format badge"> | <img src="docs/images/screenshot-weather-day.png" width="220" alt="Clear day weather showing sun icon, 74°, H82/L58"> | <img src="docs/images/screenshot-weather-aqi.png" width="220" alt="Partly cloudy weather showing AQI 68"> |
 
-| Weather — night / moon | Brian's Brain _(sim)_ | Gray-Scott _(sim)_ |
+| Weather, night / moon | Brian's Brain _(sim)_ | Gray-Scott _(sim)_ |
 |:---:|:---:|:---:|
 | <img src="docs/images/vinyltron-weather-night.jpg" width="220" alt="Night weather on hardware showing moon phase, 55°"> | <img src="docs/images/screenshot-brians-brain.png" width="220" alt="Brian's Brain cellular automaton screensaver"> | <img src="docs/images/screenshot-gray-scott.png" width="220" alt="Gray-Scott reaction-diffusion screensaver"> |
 
@@ -61,24 +60,24 @@ _Simulator screenshots rendered from the [matrix simulator](docs/matrix-simulato
 ## Install
 
 Vinyltron is available in the Volumio plugin store on the **beta channel**. Open the
-Volumio web UI, go to **Plugins → User Interface**, find Vinyltron, and click Install.
+Volumio web UI, go to **Plugins → User Interface**, find Vinyltron, and install it.
 See the [install guide](docs/install.md) for the full walkthrough, including how to enable
 the beta channel and the ZIP install path if the store is unavailable.
 
 **Versions:** this page describes 0.5.0, now a release candidate. The store and the latest
-release zip are at 0.3.0, without Globe, Mixed Rotation, radio labels or scrolling info. See the
+release zip are at 0.3.0, without Globe, Mixed Rotation, the clock and temperature, radio labels or scrolling text. See the
 [changelog](CHANGELOG.md).
 Version 0.3.0 turns off onboard and HDMI audio even if you are using it, so select a USB or I2S
 output before installing. The audio check and **PWM Status** come with 0.5.0.
 
-The plugin zip bundles prebuilt CPython 3.11 armhf `rgbmatrix` bindings — no on-device
-compilation required. The installer also sets up the `vinyltron` systemd service and
+The plugin zip bundles prebuilt CPython 3.11 armhf `rgbmatrix` bindings, so nothing is
+compiled on the player. The installer also sets up the `vinyltron` systemd service and
 configures persistent module protection and boot settings for matrix PWM after checking
 the selected audio output. Hardware PWM needs onboard/HDMI audio disabled so
 GPIO18/PWM remains free for the matrix. Reboot when prompted, then check **PWM Status**
 in Hardware settings to confirm the actual running mode.
 
-**Flicker after a Volumio update?** Restart once more from Volumio's **Shutdown** menu; see
+**Flicker after a Volumio update?** Restart once more from Volumio's **Shutdown** menu. See
 [Troubleshooting](docs/troubleshooting.md#flicker-after-a-volumio-update).
 
 ## Hardware Snapshot
@@ -87,17 +86,17 @@ in Hardware settings to confirm the actual running mode.
 |---|---|
 | Host | Raspberry Pi 3B running Volumio 4 / Bookworm |
 | Matrix | 64x64 P3 HUB75E RGB LED panel |
-| Interface | Adafruit RGB Matrix Bonnet #3211 recommended; direct GPIO also works |
+| Interface | Adafruit RGB Matrix Bonnet #3211 recommended, direct GPIO also works |
 | Matrix power | Separate 5V 4A supply |
 | Wiring | Bonnet PWM mode with GPIO4-to-GPIO18 quality jumper for the cleanest output |
-| Chassis | [3D-printable frameless desk stand](https://www.printables.com/model/1772332-frameless-64x64-rgb-matrix-desk-stand-raspberry-pi) — Pi + panel in one print, 10° lean |
+| Chassis | [3D-printable frameless desk stand](https://www.printables.com/model/1772332-frameless-64x64-rgb-matrix-desk-stand-raspberry-pi), Pi + panel in one print, 10° lean |
 
 Pi 5 note: the plugin installs and runs in software-pulse mode on Pi 5, but actual HUB75
 panel rendering on Pi 5 remains untested. Hardware-pulse mode is automatically disabled
 on Pi 5 because the pinned matrix library predates RP1 GPIO support.
 
 The Bonnet is not strictly required. Vinyltron was originally developed with direct GPIO
-wiring; that path can flicker, but the effect has a certain 1980s display charm if that is
+wiring. That path can flicker, but the effect has a certain 1980s display charm if that is
 the look you want. For the most stable output, use the Bonnet in PWM/quality mode.
 
 See [hardware setup](docs/hardware.md) for the bill of materials, power notes, Bonnet
@@ -151,5 +150,5 @@ For maintainers:
 ## License
 
 Vinyltron is released under the [MIT license](LICENSE). The plugin package also contains the
-GPL-2.0 `rpi-rgb-led-matrix` bindings and other third-party material; see
+GPL-2.0 `rpi-rgb-led-matrix` bindings and other third-party material. See
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for what and under which terms.
