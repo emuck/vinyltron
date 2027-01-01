@@ -41,33 +41,8 @@ clock, for the preview only.
 
 **2. Press Copy [ambient] Settings.**
 
-**3. Put them on the player.** [Turn on SSH](https://developers.volumio.com/SSH%20Connection), connect,
-and open the file:
-
-```bash
-ssh volumio@volumio.local
-nano /data/configuration/user_interface/vinyltron/config.toml
-```
-
-Replace the whole `[ambient]` section with what you copied, or add it at the end if there is none. There
-must be only one `[ambient]` section. Save with Ctrl+O, Enter, then Ctrl+X.
-
-**4. Apply:**
-
-```bash
-sudo systemctl reload vinyltron
-```
-
-The display changes within a few seconds, without a restart. If it does not, look for
-`Config reload failed`, which names the line at fault:
-
-```bash
-journalctl -u vinyltron -n 20 --no-pager
-```
-
-Fix a fault before restarting: Vinyltron cannot start with a file it cannot read. Settings made here
-survive plugin updates and saves on the settings page. The page changes only its own settings.
-See [Settings](settings.md) for the rest of the file.
+**3. Put them on the player.** Follow [Change a setting](advanced.md#change-a-setting), and replace the whole
+`[ambient]` section with what you copied. If there is none, add it at the end.
 
 ## All Settings
 

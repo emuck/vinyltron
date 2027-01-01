@@ -133,6 +133,7 @@ For users:
 - [Mixed Rotation](docs/mixed-rotation.md)
 - [Current Weather](docs/weather.md)
 - [Clock and temperature](docs/clock-and-temperature.md)
+- [Advanced settings](docs/advanced.md)
 - [Troubleshooting](docs/troubleshooting.md)
 
 For reviewers and builders:

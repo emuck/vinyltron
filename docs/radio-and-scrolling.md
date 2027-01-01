@@ -47,7 +47,7 @@ of the Picture**.
 | `scroll_pause_seconds` * | Seconds of rest after the text has gone by. 0 repeats without a break. Default 20. |
 | Speed | Slow (12 pixels a second), medium (20) or fast (32). |
 
-\* Only in [`config.toml`](settings.md#settings-in-configtoml).
+\* Only in [`config.toml`](advanced.md#overlays).
 
 The line reads `Title / Artist / Album`, leaving out blanks and repeats (and the radio plugin's
 "FM Radio" / "HD Radio" filler). A new file, stream or station ends the pass under way, and its text starts at

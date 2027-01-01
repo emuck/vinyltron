@@ -28,7 +28,7 @@ The same forecast gives the temperature for the [clock](clock-and-temperature.md
 - **Bottom Left**: `Humidity`, `Air Quality` (US index) or `Wind`
 
 How often the forecast is fetched and the animation speed are in
-[`config.toml`](settings.md#settings-in-configtoml).
+[`config.toml`](advanced.md#weather).
 
 ## Live Data
 
