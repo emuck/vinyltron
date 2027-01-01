@@ -1,7 +1,7 @@
 {
     "name": "vinyltron",
     "version": "0.5.0",
-    "description": "64×64 HUB75 LED matrix album art display for Volumio",
+    "description": "Real-time album art on a 64×64 HUB75E LED matrix, with screensavers, photos, weather and a clock when the music stops.",
     "main": "index.js",
     "scripts": {},
     "engines": {
@@ -14,8 +14,9 @@
         "icon": "fa-television",
         "architectures": ["armhf"],
         "os": ["bookworm"],
-        "details": "Real-time album art on a 64×64 HUB75E LED matrix, driven by Volumio pushState.",
-        "changelog": "0.5.0: Reorganized settings page, clock and temperature, Globe screensaver with a photo book and Photo Manager, radio display, scrolling track info, PWM status fix"
+        "details": "Real-time album art on a 64×64 HUB75E LED matrix, with screensavers, photos, weather and a clock when the music stops.",
+        "changelog": "0.5.0: Reorganized settings page, clock and temperature, Globe screensaver with a photo book and Photo Manager, Mixed Rotation, radio display, scrolling track info, audio output check, PWM status",
+        "function": "led-matrix-display"
     },
     "author": "Martin Raumann",
     "license": "MIT",

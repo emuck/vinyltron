@@ -9,7 +9,8 @@ Keep these in sync for every release:
 
 - `VERSION` - daemon version logged at startup.
 - `plugin/package.json` - Volumio plugin package version.
-- `plugin/package.json` `volumio_info.changelog` - short store-facing summary.
+- `plugin/volumio-plugin.json` - the store's manifest: version, changelog, and a checksum for each bundled binary.
+- `plugin/package.json` `volumio_info.changelog` - the same changelog.
 - `CHANGELOG.md` - human-readable release notes.
 - Git tag - use `vX.Y.Z`, or `vX.Y.Z-rcN` for a release candidate (the version in the files
   is then `X.Y.Z-rcN`).
@@ -18,8 +19,8 @@ Keep these in sync for every release:
 
 1. Decide the next version.
 2. Update `VERSION`.
-3. Update `plugin/package.json` `version`.
-4. Update `plugin/package.json` `volumio_info.changelog`.
+3. Update `version` in `plugin/package.json` and `plugin/volumio-plugin.json`.
+4. Update the changelog in both.
 5. Update `CHANGELOG.md`.
 6. Run the checks. `.github/workflows/validate.yml` runs the same ones on pull requests and on pushes
    to `main`, `release/**` and version tags, so it is the full list; the main ones are:
@@ -57,9 +58,19 @@ Keep these in sync for every release:
 
 ## Volumio Submission Notes
 
-For public Volumio submission, the plugin source should be submitted through the current
-Volumio plugin source repository flow. The current Bookworm plugin source repo requires a
-version bump in `package.json` for every plugin update and a new submission / pull request.
+The store takes a submission from a computer. It opens the pull request, runs its checks, and puts the
+plugin in the beta channel. Every submission needs a higher version. See Volumio's
+[publishing guide](https://developers.volumio.com/plugins/how-to/publish).
+
+1. Build the plugin with `./tools/build-volumio-plugin.sh --with-node-modules`. This also writes the
+   `package-lock.json` that the store needs.
+2. Copy `dist/vinyltron-plugin` outside this repository to a folder named `vinyltron`, without
+   `node_modules`. The tool skips files git ignores, and `dist` is ignored.
+3. In that folder, run the check, then submit with your MyVolumio account:
+   ```bash
+   npx --package=@volumio/plugin-sdk volumio-plugin check .
+   npx --package=@volumio/plugin-sdk volumio-plugin submit .
+   ```
 
 Do not commit generated plugin zip files or `node_modules`.
 

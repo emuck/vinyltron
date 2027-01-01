@@ -33,4 +33,16 @@ done
 DAEMON="$(unzip -p "$COPY/dist/vinyltron.zip" vinyltron/VERSION | tr -d '[:space:]')"
 PLUGIN="$(unzip -p "$COPY/dist/vinyltron.zip" package.json | sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' | head -1)"
 [ -n "$DAEMON" ] && [ "$DAEMON" = "$PLUGIN" ] || { echo "FAIL: VERSION is '$DAEMON', package.json says '$PLUGIN'"; exit 1; }
+# The store reads volumio-plugin.json: same version, and the right checksum for each bundled binary.
+python3 - "$COPY/dist/vinyltron.zip" "$DAEMON" <<'PY' || exit 1
+import hashlib, json, sys, zipfile
+z = zipfile.ZipFile(sys.argv[1])
+manifest = json.loads(z.read('volumio-plugin.json'))
+if manifest['version'] != sys.argv[2]:
+    sys.exit("FAIL: volumio-plugin.json says '%s'" % manifest['version'])
+listed = {b['path']: b['sha256']['armhf'] for b in manifest['system']['binaries']}
+shipped = {n: hashlib.sha256(z.read(n)).hexdigest() for n in z.namelist() if n.endswith('.so')}
+if listed != shipped:
+    sys.exit('FAIL: the binaries in volumio-plugin.json do not match the package')
+PY
 echo "package ok: $(echo "$LISTING" | wc -l | tr -d ' ') files, no untracked files"
