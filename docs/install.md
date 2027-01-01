@@ -20,8 +20,8 @@ See [hardware setup](hardware.md) for wiring, power, and Bonnet details.
 
 ## Install from the Plugin Store (recommended)
 
-> The store and the latest release zip are at 0.3.0. This guide describes 0.5.0. **Version 0.3.0 turns off onboard and HDMI audio even if you are using it, so select a USB or I2S
-> output before installing.** The audio check and PWM Status come with 0.5.0.
+> This guide describes version 0.5.0. If the store still offers 0.3.0, use the release zip below. Version
+> 0.3.0 turns off onboard and HDMI audio even if you are using it.
 
 1. To see beta plugins, open `http://volumio.local/dev` and turn on **Plugins test mode**.
 2. In the Volumio web UI, go to **Plugins → User Interface**, open **Vinyltron**, choose the beta version and

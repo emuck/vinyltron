@@ -64,11 +64,9 @@ Volumio web UI, go to **Plugins → User Interface**, find Vinyltron, and instal
 See the [install guide](docs/install.md) for the full walkthrough, including how to enable
 the beta channel and the ZIP install path if the store is unavailable.
 
-**Versions:** this page describes 0.5.0, now a release candidate. The store and the latest
-release zip are at 0.3.0, without Globe, Mixed Rotation, the clock and temperature, radio labels or scrolling text. See the
+This page describes version 0.5.0. If the store still offers an older one, install the
+[release zip](https://github.com/emuck/vinyltron/releases/latest) instead. What changed is in the
 [changelog](CHANGELOG.md).
-Version 0.3.0 turns off onboard and HDMI audio even if you are using it, so select a USB or I2S
-output before installing. The audio check and **PWM Status** come with 0.5.0.
 
 The plugin zip bundles prebuilt CPython 3.11 armhf `rgbmatrix` bindings, so nothing is
 compiled on the player. The installer also sets up the `vinyltron` systemd service and

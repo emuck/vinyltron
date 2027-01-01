@@ -2,7 +2,7 @@
 
 This document records what has been verified on real Raspberry Pi and Volumio hardware. A
 checked box was tested, an empty box was not. The list covers the 0.4 series and the 0.5.0 release
-candidates.
+candidates. Version 0.5.0 has the same code as rc6.
 
 ## Platforms
 
@@ -68,7 +68,7 @@ Tested with 0.5.0-rc5 and rc6 on Volumio 4.245 (512 MB), with a USB sound adapte
 - [ ] Spotify through Volumio's Spotify plugin: art, badge and progress
 - [ ] Every screensaver, weather and Mixed Rotation on the panel
 - [ ] Display off, schedule, and starting again after pulling the power
-- [ ] Several hours of playing and idling: no restart, memory steady, no undervoltage
+- [x] 19 hours with the Globe and clock on, 10 of them playing Spotify: no restart, memory steady at 50 MB
 
 ## Important Pi 5 Scope Note
 

@@ -5,6 +5,32 @@ All notable Vinyltron changes are tracked here. Versions should match `VERSION`,
 
 ## [Unreleased]
 
+## [0.5.0] - 2027-01-01
+
+The first release since 0.3.0. The code is the same as 0.5.0-rc6. The entries from 0.4.0 on have the details.
+
+New:
+
+- **Globe:** a turning wireframe Earth that flies to cities, or to the places in your own photos.
+  Add photos from your phone in the Photo Manager.
+- **Clock and temperature**, drawn into any picture. Off by default.
+- **Mixed Rotation:** photos, screensavers, weather and album art take turns.
+- **Scrolling track information**, and labels for web, FM, HD and DAB radio.
+- **More screensavers:** Radar Garden, Rain on Glass and Gravity Ballet, plus random choice of
+  screensaver and colors.
+- **Album Art Duration:** artwork can give way to the idle display after a while.
+- **A reorganized settings page** that shows options only when they apply. Your settings carry over.
+
+Better:
+
+- The installer checks your audio output before it changes anything. Version 0.3.0 turned off
+  onboard and HDMI audio without asking. **PWM Status** shows how the panel is being driven.
+- The default host is now `localhost`, so a second player shows its own music. If an older install
+  still says `volumio.local` and the player has another name, change it in `config.toml`.
+- Photo uploads are limited to protect the player's memory.
+
+**After updating from an earlier version, restart the player.**
+
 ## [0.5.0-rc6] - 2026-12-31
 
 Release candidate for 0.5.0.
