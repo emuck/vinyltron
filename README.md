@@ -125,6 +125,7 @@ For users:
 
 - [Install guide](docs/install.md)
 - [Hardware setup](docs/hardware.md)
+- [Owner's manual](https://github.com/emuck/vinyltron/releases/download/v0.5.0/Vinyltron-User-Manual.pdf) (PDF, 25 pages)
 - [Settings](docs/settings.md)
 - [Screensavers](docs/screensavers.md)
 - [Radio and scrolling text](docs/radio-and-scrolling.md)
